@@ -1,0 +1,62 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/layout/AppShell';
+import { InlineSpinner } from './components/ui/states';
+import { useSession } from './hooks/useAuth';
+import { useI18n } from './lib/i18n';
+import { ActivityPage } from './pages/ActivityPage';
+import { ClientDetailPage } from './pages/ClientDetail';
+import { ClientsPage } from './pages/Clients';
+import { LoginPage } from './pages/Login';
+import { NotFoundPage } from './pages/NotFound';
+import { OverviewPage } from './pages/Overview';
+import { Part2ModulePage } from './pages/Part2Module';
+import { ProjectDetailPage } from './pages/ProjectDetail';
+import { ProjectsPage } from './pages/Projects';
+import { SettingsPage } from './pages/Settings';
+
+function RequireAuth({ children }: { children: JSX.Element }): JSX.Element {
+  const { data: session, isLoading } = useSession();
+  if (isLoading) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background">
+        <InlineSpinner className="h-6 w-6" />
+      </div>
+    );
+  }
+  if (!session) return <Navigate to="/login" replace />;
+  return children;
+}
+
+export function App(): JSX.Element {
+  const { t } = useI18n();
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        element={
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
+        }
+      >
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/:id" element={<ProjectDetailPage />} />
+        <Route path="/clients" element={<ClientsPage />} />
+        <Route path="/clients/:id" element={<ClientDetailPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/analyzer" element={<Part2ModulePage title={t('nav.analyzer')} />} />
+        <Route path="/qa" element={<Part2ModulePage title={t('nav.qa')} />} />
+        <Route path="/demo-studio" element={<Part2ModulePage title={t('nav.demoStudio')} />} />
+        <Route path="/agents" element={<Part2ModulePage title={t('nav.agents')} />} />
+        <Route path="/documentation" element={<Part2ModulePage title={t('nav.documentation')} />} />
+        <Route path="/reports" element={<Part2ModulePage title={t('nav.reports')} />} />
+        <Route path="/ai" element={<Part2ModulePage title={t('nav.ai')} />} />
+        <Route path="/approvals" element={<Part2ModulePage title={t('nav.approvals')} />} />
+        <Route path="/portals" element={<Part2ModulePage title={t('nav.portals')} />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}

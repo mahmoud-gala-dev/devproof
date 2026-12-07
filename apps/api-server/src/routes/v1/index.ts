@@ -1,0 +1,24 @@
+import type { AppInstance } from '../../types.js';
+import { authRoutes } from './auth.js';
+import { userRoutes } from './users.js';
+import { clientRoutes } from './clients.js';
+import { projectRoutes } from './projects.js';
+import { jobRoutes } from './jobs.js';
+import { activityRoutes } from './activity.js';
+import { overviewRoutes } from './overview.js';
+import { settingsRoutes } from './settings.js';
+import { notificationRoutes } from './notifications.js';
+import { metaRoutes } from './meta.js';
+
+export async function v1Routes(app: AppInstance): Promise<void> {
+  await app.register(authRoutes);
+  await app.register(userRoutes);
+  await app.register(clientRoutes);
+  await app.register(projectRoutes);
+  await app.register(jobRoutes);
+  await app.register(activityRoutes);
+  await app.register(overviewRoutes);
+  await app.register(settingsRoutes);
+  await app.register(notificationRoutes);
+  await app.register(metaRoutes);
+}

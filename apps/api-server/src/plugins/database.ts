@@ -1,0 +1,29 @@
+import type { AppInstance } from '../types.js';
+import { createDatabase, runMigrations, type DatabaseHandle } from '@devproof/database';
+import { SessionService, UserService } from '@devproof/authentication';
+import { JobService } from '@devproof/job-engine';
+import { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
+import { LocalFsStore, type ArtifactStore } from '@devproof/storage';
+
+export async function connectDatabase(
+  app: AppInstance,
+  existing?: DatabaseHandle,
+): Promise<DatabaseHandle> {
+  const handle = existing ?? (await createDatabase({ url: app.env.DATABASE_URL }));
+  await runMigrations(handle);
+  const db = handle.db;
+
+  app.decorate('db', db);
+  app.decorate('services', {
+    users: new UserService(db),
+    sessions: new SessionService(db, { ttlHours: app.env.SESSION_TTL_HOURS }),
+    clients: new ClientService(db),
+    projects: new ProjectService(db),
+    versions: new VersionService(db),
+    jobs: new JobService(db),
+    activity: new ActivityService(db),
+  });
+  const store: ArtifactStore = new LocalFsStore(app.env.ARTIFACT_ROOT);
+  app.decorate('artifacts', store);
+  return handle;
+}

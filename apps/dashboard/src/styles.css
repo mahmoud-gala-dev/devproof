@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Dark-first: the default theme is the dark palette. */
+  :root {
+    --background: 222 24% 8%;
+    --surface: 222 22% 11%;
+    --foreground: 210 24% 94%;
+    --muted: 220 16% 17%;
+    --muted-foreground: 218 12% 66%;
+    --border: 220 16% 20%;
+    --input: 220 16% 22%;
+    --ring: 172 66% 45%;
+    --primary: 172 66% 45%;
+    --primary-foreground: 200 60% 8%;
+    --accent: 199 89% 60%;
+    --accent-foreground: 200 60% 8%;
+    --success: 152 60% 44%;
+    --success-foreground: 150 60% 8%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 30 60% 10%;
+    --destructive: 356 72% 56%;
+    --destructive-foreground: 0 0% 100%;
+  }
+
+  .light {
+    --background: 210 24% 98%;
+    --surface: 0 0% 100%;
+    --foreground: 222 30% 14%;
+    --muted: 210 20% 94%;
+    --muted-foreground: 218 12% 40%;
+    --border: 215 18% 86%;
+    --input: 215 18% 82%;
+    --ring: 174 72% 32%;
+    --primary: 174 72% 32%;
+    --primary-foreground: 0 0% 100%;
+    --accent: 199 89% 42%;
+    --accent-foreground: 0 0% 100%;
+    --success: 152 58% 34%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 92% 44%;
+    --warning-foreground: 0 0% 100%;
+    --destructive: 356 68% 48%;
+    --destructive-foreground: 0 0% 100%;
+  }
+
+  * { @apply border-border; }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'ss01', 'cv01';
+    min-height: 100vh;
+  }
+
+  html[dir='rtl'] body { letter-spacing: 0; }
+
+  ::selection { background: hsl(var(--primary) / 0.3); }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .num { font-variant-numeric: tabular-nums; }
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: hsl(var(--border)) transparent; }
+}
