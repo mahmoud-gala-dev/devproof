@@ -6,6 +6,7 @@ import { useI18n } from './lib/i18n';
 import { ActivityPage } from './pages/ActivityPage';
 import { AgentsPage } from './pages/Agents';
 import { QaPage } from './pages/Qa';
+import { DocumentationPage } from './pages/Documentation';
 import { DemoStudioPage } from './pages/DemoStudio';
 import { ClientDetailPage } from './pages/ClientDetail';
 import { ClientsPage } from './pages/Clients';
@@ -53,7 +54,7 @@ export function App(): JSX.Element {
         <Route path="/qa" element={<QaPage />} />
         <Route path="/demo-studio" element={<DemoStudioPage />} />
         <Route path="/agents" element={<AgentsPage />} />
-        <Route path="/documentation" element={<Part2ModulePage title={t('nav.documentation')} />} />
+        <Route path="/documentation" element={<DocumentationPage />} />
         <Route path="/reports" element={<Part2ModulePage title={t('nav.reports')} />} />
         <Route path="/ai" element={<Part2ModulePage title={t('nav.ai')} />} />
         <Route path="/approvals" element={<Part2ModulePage title={t('nav.approvals')} />} />
