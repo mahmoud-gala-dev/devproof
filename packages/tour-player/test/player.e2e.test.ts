@@ -123,11 +123,37 @@ maybe('tour player in Chrome', () => {
     expect(await page.locator('[data-dp-popover]').count()).toBe(0);
   });
 
-  it('mirrors the tooltip when the locale is Arabic', async () => {
+  it('reads the progress counter left to right inside an Arabic popover', async () => {
     await page.goto(`${origin}/?locale=ar`, { waitUntil: 'load' });
     await page.waitForSelector('[data-dp-popover]');
+
+    // "1 / 3" written inside an RTL paragraph is reordered to "3 / 1" unless the
+    // number is isolated, so both the text and its direction are checked.
+    const counter = page.locator('[data-dp-footer-progress]');
+    expect(await counter.textContent()).toBe('1 / 3');
+    expect(await counter.getAttribute('dir')).toBe('ltr');
+    expect(await counter.evaluate((node) => getComputedStyle(node).direction)).toBe('ltr');
+  });
+
+  it('starts the Arabic popover from the right and keeps the English one on the left', async () => {
+    const box = async () =>
+      page.evaluate(() => {
+        const popover = document.querySelector('[data-dp-popover]')!.getBoundingClientRect();
+        return { left: popover.left, right: popover.right, viewport: window.innerWidth };
+      });
+
+    await page.goto(`${origin}/?locale=ar`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-dp-popover]');
+    await page.waitForTimeout(300);
+    const arabic = await box();
+    expect(arabic.right).toBeGreaterThan(arabic.viewport - 60);
     expect(await page.locator('[data-dp-popover]').getAttribute('dir')).toBe('rtl');
-    // The Arabic copy is missing in this fixture, so the English default is shown rather than an empty tooltip.
-    expect(await page.locator('[data-dp-popover]').innerText()).toContain('Welcome');
+
+    await page.goto(origin, { waitUntil: 'load' });
+    await page.waitForSelector('[data-dp-popover]');
+    await page.waitForTimeout(300);
+    const english = await box();
+    expect(english.left).toBeLessThan(60);
+    expect(await page.locator('[data-dp-popover]').getAttribute('dir')).toBe('ltr');
   });
 });

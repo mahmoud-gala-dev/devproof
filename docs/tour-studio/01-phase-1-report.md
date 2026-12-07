@@ -62,12 +62,12 @@ was already applied. No applied SQL changed.
 command may take:
 
 ```
-npx vitest run packages   →  24 files, 176 passed, 5 skipped (181)
+npx vitest run packages   →  24 files, 177 passed, 5 skipped (182)
 npx vitest run apps       →  13 files, 116 passed (116)
 ```
 
-Before this branch: 33 files, 248 passed, 5 skipped (253). After: 37 files, 292
-passed, 5 skipped (297).
+Before this branch: 33 files, 248 passed, 5 skipped (253). After: 37 files, 293
+passed, 5 skipped (298).
 
 The new tests:
 
@@ -78,11 +78,13 @@ The new tests:
 - `apps/api-server/test/tours.test.ts` (11) — the version binding, stale-hash
   conflict, invalid tour naming its step, draft-only editing, new draft copies
   steps, other-organization 404, reviewer read but not write, player config.
-- `packages/tour-player/test/player.e2e.test.ts` (5) — a real Chrome through
+- `packages/tour-player/test/player.e2e.test.ts` (6) — a real Chrome through
   `playwright-core`, the built player on a fixture page: first step renders,
   three steps advance to completion with `STEP_VIEW` ×3 and `COMPLETE`, Previous
   goes back, the live region carries the step, Escape closes, Arabic mirrors the
-  tooltip. Skipped with a reason when no browser is installed.
+  progress counter reads `1 / 3` with an LTR direction, and the Arabic popover
+  starts from the right while the English one starts from the left. Skipped with
+  a reason when no browser is installed.
 
 ## Two bugs the browser test caught
 
@@ -91,7 +93,11 @@ Both would have shipped invisible:
 1. Navigation buttons had no size. `showButtons: []` makes Driver.js hide its own
    footer, and the player's buttons were appended into that hidden footer. Every
    click timed out against a zero-size element. The footer is now shown explicitly.
-2. The player's entry pulled `node:crypto` into a browser bundle, because it
+2. In Arabic the counter read `3 / 1`: the bidi algorithm reorders "1 / 3" inside
+   an RTL paragraph. The counter is now an isolated LTR run, and the popover
+   itself is aligned to the right in Arabic, which Driver.js does not do on its
+   own.
+3. The player's entry pulled `node:crypto` into a browser bundle, because it
    imported the whole `@devproof/tour-core` index and that index exports the
    hashing module. `@devproof/tour-core/player` is now a browser-safe entry with
    the types and the locale helper only.

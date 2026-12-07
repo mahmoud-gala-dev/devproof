@@ -80,6 +80,11 @@ export function createDriverHost(options: DriverHostOptions): DriverHost {
     const progress = document.createElement('span');
     progress.className = 'dp-tour-progress';
     progress.setAttribute('data-dp-footer-progress', '');
+    // In an RTL popover the bidi algorithm reorders "1 / 3" into "3 / 1". The
+    // counter is a left-to-right number, so it is isolated and given its own
+    // direction; the rest of the popover stays RTL.
+    progress.dir = 'ltr';
+    progress.style.unicodeBidi = 'isolate';
     progress.textContent = `${index + 1} / ${total}`;
 
     const buttons = document.createElement('div');
@@ -135,6 +140,9 @@ export function createDriverHost(options: DriverHostOptions): DriverHost {
           title: pickLocale(step.title, locale, options.defaultLocale),
           description: pickLocale(step.description, locale, options.defaultLocale),
           side: step.tooltipPosition === 'auto' ? 'bottom' : step.tooltipPosition,
+          // Driver does not mirror itself: in Arabic the popover starts from the
+          // right, so its edge and arrow stay on the side the reader starts from.
+          align: locale === 'ar' ? 'end' : 'start',
           showButtons: [],
           showProgress: false,
           onPopoverRender: (popover: PopoverDOM) => decorate(popover, step, index, total),
