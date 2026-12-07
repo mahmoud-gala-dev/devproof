@@ -107,6 +107,12 @@ export class WorkflowService {
   /** Advance the workflow until nothing is runnable, a step waits on a human, or a step fails. */
   async run(organizationId: string, workflowId: string): Promise<WorkflowView> {
     const definition = await this.definitionFor(organizationId, workflowId);
+    // BLOCKED is derived state, not evidence: clear it so a resumed run recomputes
+    // which steps can actually proceed.
+    await this.db
+      .update(workflowSteps)
+      .set({ status: 'PENDING', error: null })
+      .where(and(eq(workflowSteps.workflowId, workflowId), eq(workflowSteps.status, 'BLOCKED')));
     for (let guard = 0; guard < definition.length + 2; guard += 1) {
       const current = await this.view(organizationId, workflowId);
       const plan = planWorkflow(definition, current.steps.map((step) => ({ key: step.key, status: step.status })));

@@ -43,6 +43,13 @@
       "when": 1796607976540,
       "tag": "0005_large_paibok",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796608100000,
+      "tag": "0006_cloud_job_types",
+      "breakpoints": true
     }
   ]
 }

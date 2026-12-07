@@ -32,6 +32,8 @@ export interface EnqueueInput {
   createdBy?: string | null;
   timeoutSeconds?: number;
   maxAttempts?: number;
+  /** CLOUD jobs are executed by the API itself and are never offered to a local agent. */
+  executionEnvironment?: 'LOCAL' | 'CLOUD';
 }
 
 export interface FailInput {

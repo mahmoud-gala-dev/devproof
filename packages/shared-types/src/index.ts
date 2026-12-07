@@ -37,7 +37,28 @@ export const JOB_TYPES = [
   'RESPONSIVE_TEST',
   'SCREENSHOT_CAPTURE',
   'VIDEO_RECORDING',
+  // Server-executed job types. Agents never receive these: they run inside the API.
+  'DOCUMENTATION_GENERATION',
+  'REPORT_GENERATION',
+  'AI_ANALYSIS',
+  'ARTIFACT_SYNC',
+  'PORTAL_PUBLICATION',
+  'NOTIFICATION_DELIVERY',
 ] as const;
+
+/** Job types the API executes itself, in process, instead of dispatching to a local agent. */
+export const CLOUD_JOB_TYPES = [
+  'DOCUMENTATION_GENERATION',
+  'REPORT_GENERATION',
+  'AI_ANALYSIS',
+  'ARTIFACT_SYNC',
+  'PORTAL_PUBLICATION',
+  'NOTIFICATION_DELIVERY',
+] as const;
+export type CloudJobType = (typeof CLOUD_JOB_TYPES)[number];
+export function isCloudJobType(type: string): type is CloudJobType {
+  return (CLOUD_JOB_TYPES as readonly string[]).includes(type);
+}
 export type JobType = (typeof JOB_TYPES)[number];
 
 export const JOB_STATUSES = [

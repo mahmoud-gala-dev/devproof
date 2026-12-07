@@ -10,6 +10,8 @@ export interface JobOperationSpec {
   /** Destructive operations need an explicit human approval before the agent runs them. */
   destructive: boolean;
   payload: ZodTypeAny;
+  /** Server-executed: the API runs it in process and it is never offered to an agent. */
+  cloud?: boolean;
 }
 
 const analysisPayload = z
@@ -87,6 +89,25 @@ const recordingPayload = capturePayload
  * "run this command" entry and there never will be: payloads are strict objects,
  * so an unknown field (a shell command smuggled into a job) fails validation.
  */
+const cloudNoInput = z.object({}).strict();
+
+const cloudAiAnalysis = z
+  .object({
+    operation: z.enum(['ANALYZE_PROJECT', 'EXPLAIN_FINDINGS', 'DRAFT_SUMMARY', 'SUGGEST_FIXES', 'GENERATE_CLIENT_MESSAGE']),
+    data: z.string().min(1).max(20_000),
+    label: z.string().max(120).optional(),
+  })
+  .strict();
+
+const cloudNotification = z
+  .object({
+    title: z.string().min(1).max(200),
+    body: z.string().max(4000).optional(),
+    kind: z.enum(['info', 'success', 'warning', 'danger']).default('info'),
+    userId: z.string().uuid().optional(),
+  })
+  .strict();
+
 export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
   PROJECT_ANALYSIS: {
     type: 'PROJECT_ANALYSIS',
@@ -129,6 +150,54 @@ export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
     readOnly: false,
     destructive: false,
     payload: capturePayload,
+  },
+  DOCUMENTATION_GENERATION: {
+    type: 'DOCUMENTATION_GENERATION',
+    description: 'Generate the four project documents from the latest analysis (server-side)',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: cloudNoInput,
+  },
+  REPORT_GENERATION: {
+    type: 'REPORT_GENERATION',
+    description: 'Build the delivery report from recorded data (server-side)',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: cloudNoInput,
+  },
+  AI_ANALYSIS: {
+    type: 'AI_ANALYSIS',
+    description: 'Run one AI analysis over supplied facts (server-side, needs a configured provider)',
+    readOnly: true,
+    destructive: false,
+    cloud: true,
+    payload: cloudAiAnalysis,
+  },
+  ARTIFACT_SYNC: {
+    type: 'ARTIFACT_SYNC',
+    description: 'Record a sync entry for every stored artifact of the project (server-side)',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: cloudNoInput,
+  },
+  PORTAL_PUBLICATION: {
+    type: 'PORTAL_PUBLICATION',
+    description: 'Publish approved artifacts to the project client portal (server-side)',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: cloudNoInput,
+  },
+  NOTIFICATION_DELIVERY: {
+    type: 'NOTIFICATION_DELIVERY',
+    description: 'Deliver a notification into the workspace inbox (server-side)',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: cloudNotification,
   },
   VIDEO_RECORDING: {
     type: 'VIDEO_RECORDING',

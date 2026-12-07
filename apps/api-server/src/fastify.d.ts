@@ -10,6 +10,7 @@ import type { ReportService } from '@devproof/reporting';
 import type { ApprovalService } from '@devproof/approvals';
 import type { SyncService } from '@devproof/sync';
 import type { PortalService } from '@devproof/portal';
+import type { WorkflowService } from '@devproof/workflows';
 import type { AiService } from '@devproof/ai';
 import type { ArtifactStore } from '@devproof/storage';
 import type { Env } from './env.js';
@@ -31,6 +32,7 @@ export interface Services {
   sync: SyncService;
   portals: PortalService;
   ai: AiService;
+  workflows: WorkflowService;
 }
 
 declare module 'fastify' {

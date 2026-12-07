@@ -56,6 +56,7 @@ export class SqlJobQueue implements JobQueue {
           projectId: input.projectId,
           versionId: input.versionId ?? null,
           type: input.type,
+          executionEnvironment: input.executionEnvironment ?? 'LOCAL',
           priority: input.priority ?? 5,
           payload: input.payload ?? {},
           idempotencyKey: key,
@@ -91,6 +92,7 @@ export class SqlJobQueue implements JobQueue {
        where ${jobs.id} = (
          select ${jobs.id} from ${jobs}
           where ${jobs.status} = 'QUEUED'
+            and ${jobs.executionEnvironment} = 'LOCAL'
             and ${jobs.scheduledAt} <= now()
           order by ${jobs.priority} asc, ${jobs.scheduledAt} asc
           limit 1

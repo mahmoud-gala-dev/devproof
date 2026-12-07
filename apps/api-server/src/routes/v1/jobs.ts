@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import type { AppInstance } from '../../types.js';
+import { createCloudJobRunner } from '../../workflows/cloud-jobs.js';
 import { createJobSchema, idParamSchema, jobLogQuerySchema, jobQuerySchema, paginationSchema } from '@devproof/shared-validation';
 import { requireCapability } from '../../plugins/auth.js';
 
 const listQuery = paginationSchema.merge(jobQuerySchema);
 
 export async function jobRoutes(app: AppInstance): Promise<void> {
+  const cloudJobs = createCloudJobRunner(app);
   app.get(
     '/jobs',
     { preHandler: requireCapability('projects:read'), schema: { tags: ['jobs'], summary: 'List jobs', querystring: listQuery } },
@@ -30,6 +32,7 @@ export async function jobRoutes(app: AppInstance): Promise<void> {
         priority: body.priority,
         idempotencyKey: body.idempotencyKey ?? null,
         createdBy: auth.userId,
+        executionEnvironment: cloudJobs.isCloud(body.type) ? 'CLOUD' : 'LOCAL',
       });
       if (result.created) {
         await app.services.activity.record({
@@ -42,6 +45,16 @@ export async function jobRoutes(app: AppInstance): Promise<void> {
           ip: request.ip,
           userAgent: request.headers['user-agent'] ?? null,
         });
+      }
+      if (cloudJobs.isCloud(body.type) && result.created) {
+        const outcome = await cloudJobs.execute({
+          id: result.job.id,
+          organizationId: auth.organizationId,
+          projectId: result.job.projectId,
+          type: result.job.type,
+          payload: result.job.payload ?? {},
+        });
+        return reply.status(201).send({ job: { ...result.job, status: outcome.status }, created: true, cloudRun: outcome });
       }
       return reply.status(result.created ? 201 : 200).send({ job: result.job, created: result.created });
     },

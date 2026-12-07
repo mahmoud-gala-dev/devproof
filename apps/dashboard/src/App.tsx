@@ -19,6 +19,7 @@ import { LoginPage } from './pages/Login';
 import { NotFoundPage } from './pages/NotFound';
 import { OverviewPage } from './pages/Overview';
 import { Part2ModulePage } from './pages/Part2Module';
+import { WorkflowsPage } from './pages/Workflows';
 import { ProjectDetailPage } from './pages/ProjectDetail';
 import { ProjectsPage } from './pages/Projects';
 import { SettingsPage } from './pages/Settings';
@@ -65,6 +66,7 @@ export function App(): JSX.Element {
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/synchronization" element={<SynchronizationPage />} />
         <Route path="/portals" element={<ClientPortalsPage />} />
+        <Route path="/workflows" element={<WorkflowsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
