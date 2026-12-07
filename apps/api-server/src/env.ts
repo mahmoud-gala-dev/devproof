@@ -11,6 +11,9 @@ const envSchema = z.object({
   SESSION_COOKIE_NAME: z.string().min(1).default('dp_session'),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24 * 365).default(168),
   ARTIFACT_ROOT: z.string().default(path.join(repositoryRoot(), 'data', 'artifacts')),
+  QUEUE_DRIVER: z.enum(['local', 'redis']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  S3_BUCKET: z.string().optional(),
   COOKIE_SECURE: z
     .string()
     .optional()

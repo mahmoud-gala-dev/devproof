@@ -12,8 +12,15 @@ import {
 } from '@devproof/shared-types';
 import { capabilitiesFor } from '@devproof/authentication';
 import { requireAuth } from '../../plugins/auth.js';
+import { describeDrivers } from '@devproof/cloud';
 
 export async function metaRoutes(app: AppInstance): Promise<void> {
+  app.get(
+    '/meta/drivers',
+    { preHandler: requireAuth(), schema: { tags: ['meta'], summary: 'Which queue and storage drivers are active, and which are only written' } },
+    async () => ({ items: await describeDrivers({ queue: app.env.QUEUE_DRIVER, storage: app.env.STORAGE_DRIVER }) }),
+  );
+
   app.get('/meta', { preHandler: requireAuth(), schema: { tags: ['meta'], summary: 'Enumerations and the caller capabilities' } }, async (request) => {
     const auth = request.auth!;
     return {

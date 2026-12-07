@@ -1,0 +1,12 @@
+# Cloud worker image. Written for a real deployment; not built in this workspace.
+FROM node:22-slim AS base
+RUN corepack enable
+WORKDIR /app
+COPY pnpm-lock.yaml package.json ./
+COPY packages ./packages
+COPY apps/api-server ./apps/api-server
+RUN pnpm install --frozen-lockfile --prod=false && pnpm -r --if-present build
+ENV NODE_ENV=production
+ENV QUEUE_DRIVER=redis
+ENV STORAGE_DRIVER=s3
+CMD ["node", "apps/api-server/dist/index.js"]

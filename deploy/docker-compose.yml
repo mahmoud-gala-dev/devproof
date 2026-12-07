@@ -1,0 +1,36 @@
+# Local cloud stack. The platform runs without it: the local drivers do the work.
+# `docker compose up` was NOT run in this workspace (no Docker daemon here).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: devproof
+      POSTGRES_PASSWORD: devproof
+      POSTGRES_DB: devproof
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: devproof
+      MINIO_ROOT_PASSWORD: devproof
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["miniodata:/data"]
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+    environment:
+      DATABASE_URL: postgres://devproof:devproof@postgres:5432/devproof
+      QUEUE_DRIVER: redis
+      STORAGE_DRIVER: s3
+      S3_BUCKET: devproof
+    depends_on: [postgres, redis, minio]
+    ports: ["4000:4000"]
+volumes:
+  pgdata:
+  miniodata:

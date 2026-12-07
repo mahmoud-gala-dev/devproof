@@ -28,6 +28,7 @@ export default defineConfig({
       '@devproof/documentation': pkg('documentation'),
       '@devproof/reporting': pkg('reporting'),
       '@devproof/approvals': pkg('approvals'),
+      '@devproof/cloud': pkg('cloud'),
       '@devproof/project-analyzer': pkg('project-analyzer'),
     },
   },

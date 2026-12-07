@@ -32,6 +32,9 @@ importers:
       '@devproof/authentication':
         specifier: workspace:*
         version: link:../../packages/authentication
+      '@devproof/cloud':
+        specifier: workspace:*
+        version: link:../../packages/cloud
       '@devproof/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -269,6 +272,15 @@ importers:
       drizzle-orm:
         specifier: ^0.38.3
         version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
+
+  packages/cloud:
+    dependencies:
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      '@devproof/storage':
+        specifier: workspace:*
+        version: link:../storage
 
   packages/database:
     dependencies:

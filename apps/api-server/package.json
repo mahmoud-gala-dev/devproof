@@ -15,6 +15,7 @@
     "@devproof/agent-protocol": "workspace:*",
     "@devproof/approvals": "workspace:*",
     "@devproof/authentication": "workspace:*",
+    "@devproof/cloud": "workspace:*",
     "@devproof/database": "workspace:*",
     "@devproof/documentation": "workspace:*",
     "@devproof/job-engine": "workspace:*",
