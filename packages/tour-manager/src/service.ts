@@ -1,0 +1,605 @@
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { Database } from '@devproof/database';
+import {
+  projectVersions,
+  projects,
+  tourBranches,
+  tourSteps,
+  tourValidations,
+  tourVersions,
+  tours,
+} from '@devproof/database';
+import type { TourKind, TourStatus, TourValidationStatus, TourVersionStatus } from '@devproof/shared-types';
+import type { CreateTourInput, ReplaceTourStepsInput, UpdateTourInput } from '@devproof/shared-validation';
+import {
+  contentHash,
+  validateTour,
+  type TourBranchInput,
+  type TourDefinitionInput,
+  type TourIssue,
+  type TourPlayerConfig,
+  type TourStepInput,
+} from '@devproof/tour-core';
+import { ActivityService, ConflictError, NotFoundError, inTransaction } from '@devproof/project-manager';
+import type { TourBranchView, TourDetail, TourListItem, TourStepView, TourVersionView } from './types.js';
+
+/**
+ * A tour that breaks the rules of `validateTour`. The route turns it into a 400
+ * with the issues as details, so the editor can point at the offending step.
+ */
+export class TourValidationError extends Error {
+  readonly code = 'VALIDATION_FAILED';
+  constructor(readonly issues: TourIssue[]) {
+    super(issues[0]?.message ?? 'This tour is not valid');
+    this.name = 'TourValidationError';
+  }
+}
+
+const NO_VERSION_MESSAGE =
+  'This project has no version yet. A tour explains a specific build, so create a version first (for example "v1") and add the tour to it.';
+
+function slug(input: string): string {
+  const base = input
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return base.length >= 3 ? base : `tour-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Fill the defaults once, so the stored row and the hash never disagree. */
+function normalizeStep(step: TourStepInput): TourStepInput {
+  return {
+    position: step.position,
+    kind: step.kind,
+    route: step.route,
+    selector: { primary: step.selector?.primary ?? '', fallbacks: [...(step.selector?.fallbacks ?? [])] },
+    targetLabel: step.targetLabel ?? null,
+    title: step.title ?? {},
+    description: step.description ?? {},
+    tooltipPosition: step.tooltipPosition ?? 'auto',
+    spotlight: step.spotlight ?? {},
+    durationMs: step.durationMs ?? 0,
+    expectedAction: (step.expectedAction ?? {}) as Record<string, unknown>,
+    completionCondition: step.completionCondition ?? {},
+    narrationScript: step.narrationScript ?? {},
+  };
+}
+
+export class TourService {
+  private readonly activity: ActivityService;
+
+  constructor(private readonly db: Database) {
+    this.activity = new ActivityService(db);
+  }
+
+  private async assertProject(organizationId: string, projectId: string): Promise<{ id: string; name: string }> {
+    const [row] = await this.db
+      .select({ id: projects.id, name: projects.name })
+      .from(projects)
+      .where(and(eq(projects.id, projectId), eq(projects.organizationId, organizationId), isNull(projects.deletedAt)))
+      .limit(1);
+    if (!row) throw new NotFoundError('Project not found');
+    return row;
+  }
+
+  private async assertTour(organizationId: string, tourId: string) {
+    const [row] = await this.db
+      .select()
+      .from(tours)
+      .where(and(eq(tours.id, tourId), eq(tours.organizationId, organizationId)))
+      .limit(1);
+    if (!row) throw new NotFoundError('Tour not found');
+    return row;
+  }
+
+  private async assertVersion(organizationId: string, versionId: string) {
+    const [row] = await this.db
+      .select({ version: tourVersions, tour: tours })
+      .from(tourVersions)
+      .innerJoin(tours, eq(tours.id, tourVersions.tourId))
+      .where(and(eq(tourVersions.id, versionId), eq(tours.organizationId, organizationId)))
+      .limit(1);
+    if (!row) throw new NotFoundError('Tour version not found');
+    return row;
+  }
+
+  /** Steps and branches of one version, in display order. */
+  private async stepsOf(versionId: string): Promise<{ steps: TourStepView[]; branches: TourBranchView[] }> {
+    const stepRows = await this.db
+      .select()
+      .from(tourSteps)
+      .where(eq(tourSteps.tourVersionId, versionId))
+      .orderBy(asc(tourSteps.position));
+    const branchRows = await this.db
+      .select()
+      .from(tourBranches)
+      .where(eq(tourBranches.tourVersionId, versionId))
+      .orderBy(asc(tourBranches.createdAt));
+    return {
+      steps: stepRows.map((row) => ({
+        id: row.id,
+        position: row.position,
+        kind: row.kind as TourStepView['kind'],
+        route: row.route,
+        selector: row.selector,
+        targetLabel: row.targetLabel,
+        title: row.title,
+        description: row.description,
+        tooltipPosition: row.tooltipPosition as TourStepView['tooltipPosition'],
+        spotlight: row.spotlight,
+        durationMs: row.durationMs,
+        expectedAction: row.expectedAction,
+        completionCondition: row.completionCondition,
+        narrationScript: row.narrationScript,
+        screenshotArtifactId: row.screenshotArtifactId,
+        narrationArtifactId: row.narrationArtifactId,
+      })),
+      branches: branchRows.map((row) => ({
+        id: row.id,
+        fromStepId: row.fromStepId,
+        toStepId: row.toStepId,
+        condition: row.condition,
+      })),
+    };
+  }
+
+  private async lastValidation(versionId: string): Promise<{ status: TourValidationStatus; at: Date | null } | null> {
+    const [row] = await this.db
+      .select({ status: tourValidations.status, finishedAt: tourValidations.finishedAt, createdAt: tourValidations.createdAt })
+      .from(tourValidations)
+      .where(eq(tourValidations.tourVersionId, versionId))
+      .orderBy(desc(tourValidations.createdAt))
+      .limit(1);
+    if (!row) return null;
+    return { status: row.status as TourValidationStatus, at: row.finishedAt ?? row.createdAt };
+  }
+
+  private async versionView(row: typeof tourVersions.$inferSelect): Promise<TourVersionView> {
+    const [projectVersion] = await this.db
+      .select({ label: projectVersions.label })
+      .from(projectVersions)
+      .where(eq(projectVersions.id, row.projectVersionId))
+      .limit(1);
+    return {
+      id: row.id,
+      tourId: row.tourId,
+      projectVersionId: row.projectVersionId,
+      projectVersionLabel: projectVersion?.label ?? null,
+      versionNumber: row.versionNumber,
+      status: row.status as TourVersionStatus,
+      contentHash: row.contentHash,
+      notes: row.notes,
+      createdAt: row.createdAt,
+      lastValidation: await this.lastValidation(row.id),
+    };
+  }
+
+  private definitionOf(steps: TourStepView[], branches: TourBranchView[]): TourDefinitionInput {
+    const positionById = new Map(steps.map((step) => [step.id, step.position]));
+    return {
+      steps: steps.map((step) => normalizeStep(step as unknown as TourStepInput)),
+      branches: branches.map((branch) => ({
+        fromPosition: positionById.get(branch.fromStepId) ?? 0,
+        toPosition: positionById.get(branch.toStepId) ?? 0,
+        condition: branch.condition,
+      })),
+    };
+  }
+
+  async list(organizationId: string, projectId: string): Promise<{ items: TourListItem[] }> {
+    await this.assertProject(organizationId, projectId);
+    const tourRows = await this.db
+      .select()
+      .from(tours)
+      .where(and(eq(tours.organizationId, organizationId), eq(tours.projectId, projectId)))
+      .orderBy(desc(tours.createdAt));
+    if (tourRows.length === 0) return { items: [] };
+
+    const versionRows = await this.db
+      .select()
+      .from(tourVersions)
+      .where(
+        inArray(
+          tourVersions.tourId,
+          tourRows.map((row) => row.id),
+        ),
+      )
+      .orderBy(desc(tourVersions.versionNumber));
+
+    const latestByTour = new Map<string, (typeof tourVersions.$inferSelect)>();
+    for (const version of versionRows) {
+      if (!latestByTour.has(version.tourId)) latestByTour.set(version.tourId, version);
+    }
+
+    const latestIds = [...latestByTour.values()].map((version) => version.id);
+    const stepCounts = new Map<string, number>();
+    const validationByVersion = new Map<string, TourValidationStatus>();
+    if (latestIds.length > 0) {
+      const counts = await this.db
+        .select({ versionId: tourSteps.tourVersionId, count: sql<number>`count(*)::int` })
+        .from(tourSteps)
+        .where(inArray(tourSteps.tourVersionId, latestIds))
+        .groupBy(tourSteps.tourVersionId);
+      for (const row of counts) stepCounts.set(row.versionId, row.count);
+
+      const validations = await this.db
+        .select({ versionId: tourValidations.tourVersionId, status: tourValidations.status, createdAt: tourValidations.createdAt })
+        .from(tourValidations)
+        .where(inArray(tourValidations.tourVersionId, latestIds))
+        .orderBy(desc(tourValidations.createdAt));
+      for (const row of validations) {
+        if (!validationByVersion.has(row.versionId)) validationByVersion.set(row.versionId, row.status as TourValidationStatus);
+      }
+    }
+
+    const items: TourListItem[] = tourRows.map((tour) => {
+      const version = latestByTour.get(tour.id) ?? null;
+      return {
+        id: tour.id,
+        key: tour.key,
+        name: tour.name,
+        kind: tour.kind as TourKind,
+        status: tour.status as TourStatus,
+        defaultLocale: tour.defaultLocale,
+        projectId: tour.projectId,
+        versionId: version?.id ?? null,
+        versionNumber: version?.versionNumber ?? null,
+        versionStatus: (version?.status as TourVersionStatus | undefined) ?? null,
+        contentHash: version?.contentHash ?? null,
+        stepCount: version ? (stepCounts.get(version.id) ?? 0) : 0,
+        lastValidationStatus: version ? (validationByVersion.get(version.id) ?? null) : null,
+        updatedAt: tour.updatedAt,
+        createdAt: tour.createdAt,
+      };
+    });
+
+    return { items };
+  }
+
+  async create(
+    organizationId: string,
+    actorUserId: string,
+    projectId: string,
+    input: CreateTourInput,
+    context: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<TourDetail> {
+    const project = await this.assertProject(organizationId, projectId);
+
+    let projectVersionId = input.projectVersionId ?? null;
+    if (projectVersionId) {
+      const [version] = await this.db
+        .select({ id: projectVersions.id })
+        .from(projectVersions)
+        .where(and(eq(projectVersions.id, projectVersionId), eq(projectVersions.projectId, projectId)))
+        .limit(1);
+      if (!version) throw new NotFoundError('Project version not found');
+    } else {
+      const [current] = await this.db
+        .select({ id: projectVersions.id })
+        .from(projectVersions)
+        .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.isCurrent, true)))
+        .limit(1);
+      projectVersionId = current?.id ?? null;
+    }
+    if (!projectVersionId) throw new ConflictError(NO_VERSION_MESSAGE);
+
+    const steps = input.steps.map(normalizeStep);
+    const branches = (input.branches ?? []) as TourBranchInput[];
+    const definition: TourDefinitionInput = { steps, branches };
+    if (steps.length > 0) {
+      const issues = validateTour(definition, { defaultLocale: input.defaultLocale });
+      if (issues.length > 0) throw new TourValidationError(issues);
+    }
+
+    const existingKeys = new Set(
+      (
+        await this.db.select({ key: tours.key }).from(tours).where(eq(tours.projectId, projectId))
+      ).map((row) => row.key),
+    );
+    let key = slug(input.name);
+    if (existingKeys.has(key)) {
+      for (let suffix = 2; suffix < 200; suffix += 1) {
+        const candidate = `${key.slice(0, 36)}-${suffix}`;
+        if (!existingKeys.has(candidate)) {
+          key = candidate;
+          break;
+        }
+      }
+    }
+
+    const tourId = await inTransaction(this.db, async (tx) => {
+      const [tour] = await tx
+        .insert(tours)
+        .values({
+          organizationId,
+          projectId,
+          key,
+          name: input.name,
+          kind: input.kind,
+          defaultLocale: input.defaultLocale,
+          createdBy: actorUserId,
+        })
+        .returning({ id: tours.id });
+      const [version] = await tx
+        .insert(tourVersions)
+        .values({
+          tourId: tour!.id,
+          projectVersionId: projectVersionId!,
+          versionNumber: 1,
+          status: 'DRAFT',
+          contentHash: contentHash(definition),
+          notes: input.notes ?? null,
+          createdBy: actorUserId,
+        })
+        .returning({ id: tourVersions.id });
+      await this.insertSteps(tx, version!.id, steps, branches);
+      return tour!.id;
+    });
+
+    await this.activity.record({
+      organizationId,
+      actorUserId,
+      action: 'TOUR_CREATED',
+      entityType: 'tour',
+      entityId: tourId,
+      summary: `Created tour "${input.name}" for ${project.name}`,
+      ...context,
+    });
+
+    return this.get(organizationId, tourId);
+  }
+
+  private async insertSteps(
+    db: Database,
+    versionId: string,
+    steps: TourStepInput[],
+    branches: TourBranchInput[],
+  ): Promise<void> {
+    if (steps.length === 0) return;
+    const inserted = await db
+      .insert(tourSteps)
+      .values(
+        steps.map((step) => ({
+          tourVersionId: versionId,
+          position: step.position,
+          kind: step.kind,
+          route: step.route,
+          selector: step.selector,
+          targetLabel: step.targetLabel ?? null,
+          title: step.title,
+          description: step.description,
+          tooltipPosition: step.tooltipPosition ?? 'auto',
+          spotlight: step.spotlight ?? {},
+          durationMs: step.durationMs ?? 0,
+          expectedAction: (step.expectedAction ?? {}) as Record<string, unknown>,
+          completionCondition: step.completionCondition ?? {},
+          narrationScript: step.narrationScript ?? {},
+        })),
+      )
+      .returning({ id: tourSteps.id, position: tourSteps.position });
+
+    if (branches.length === 0) return;
+    const idByPosition = new Map(inserted.map((row) => [row.position, row.id]));
+    const rows: Array<{ tourVersionId: string; fromStepId: string; toStepId: string; condition: Record<string, unknown> }> = [];
+    for (const branch of branches) {
+      const from = idByPosition.get(branch.fromPosition);
+      const to = idByPosition.get(branch.toPosition);
+      if (!from || !to) continue;
+      rows.push({ tourVersionId: versionId, fromStepId: from, toStepId: to, condition: branch.condition });
+    }
+    if (rows.length > 0) await db.insert(tourBranches).values(rows);
+  }
+
+  async get(organizationId: string, tourId: string): Promise<TourDetail> {
+    const tour = await this.assertTour(organizationId, tourId);
+    const [version] = await this.db
+      .select()
+      .from(tourVersions)
+      .where(eq(tourVersions.tourId, tour.id))
+      .orderBy(desc(tourVersions.versionNumber))
+      .limit(1);
+    if (!version) throw new NotFoundError('This tour has no version');
+    return this.detail(tour, version);
+  }
+
+  private async detail(tour: typeof tours.$inferSelect, version: typeof tourVersions.$inferSelect): Promise<TourDetail> {
+    const { steps, branches } = await this.stepsOf(version.id);
+    return {
+      tour: {
+        id: tour.id,
+        key: tour.key,
+        name: tour.name,
+        kind: tour.kind as TourKind,
+        status: tour.status as TourStatus,
+        defaultLocale: tour.defaultLocale,
+        projectId: tour.projectId,
+        projectVersionId: version.projectVersionId,
+        createdAt: tour.createdAt,
+        updatedAt: tour.updatedAt,
+      },
+      version: await this.versionView(version),
+      steps,
+      branches,
+    };
+  }
+
+  async update(
+    organizationId: string,
+    actorUserId: string,
+    tourId: string,
+    patch: UpdateTourInput,
+    context: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<TourDetail> {
+    const tour = await this.assertTour(organizationId, tourId);
+    await this.db
+      .update(tours)
+      .set({
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+        ...(patch.defaultLocale !== undefined ? { defaultLocale: patch.defaultLocale } : {}),
+        ...(patch.status !== undefined
+          ? { status: patch.status, archivedAt: patch.status === 'ARCHIVED' ? new Date() : null }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(tours.id, tour.id));
+
+    await this.activity.record({
+      organizationId,
+      actorUserId,
+      action: patch.status === 'ARCHIVED' ? 'TOUR_ARCHIVED' : 'TOUR_UPDATED',
+      entityType: 'tour',
+      entityId: tour.id,
+      summary: `Updated tour "${patch.name ?? tour.name}"`,
+      ...context,
+    });
+
+    return this.get(organizationId, tour.id);
+  }
+
+  /** A new draft that copies the latest version, so editing never rewrites history. */
+  async createVersion(
+    organizationId: string,
+    actorUserId: string,
+    tourId: string,
+    notes: string | undefined,
+    context: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<TourDetail> {
+    const tour = await this.assertTour(organizationId, tourId);
+    const [latest] = await this.db
+      .select()
+      .from(tourVersions)
+      .where(eq(tourVersions.tourId, tour.id))
+      .orderBy(desc(tourVersions.versionNumber))
+      .limit(1);
+    if (!latest) throw new NotFoundError('This tour has no version');
+
+    const { steps, branches } = await this.stepsOf(latest.id);
+    const definition = this.definitionOf(steps, branches);
+    const positionById = new Map(steps.map((step) => [step.id, step.position]));
+    const branchInputs: TourBranchInput[] = branches.map((branch) => ({
+      fromPosition: positionById.get(branch.fromStepId) ?? 0,
+      toPosition: positionById.get(branch.toStepId) ?? 0,
+      condition: branch.condition,
+    }));
+
+    const newVersionId = await inTransaction(this.db, async (tx) => {
+      const [created] = await tx
+        .insert(tourVersions)
+        .values({
+          tourId: tour.id,
+          projectVersionId: latest.projectVersionId,
+          versionNumber: latest.versionNumber + 1,
+          status: 'DRAFT',
+          contentHash: contentHash(definition),
+          notes: notes ?? null,
+          createdBy: actorUserId,
+        })
+        .returning({ id: tourVersions.id });
+      await this.insertSteps(
+        tx,
+        created!.id,
+        definition.steps.map(normalizeStep),
+        branchInputs,
+      );
+      return created!.id;
+    });
+
+    await this.activity.record({
+      organizationId,
+      actorUserId,
+      action: 'TOUR_VERSION_CREATED',
+      entityType: 'tour_version',
+      entityId: newVersionId,
+      summary: `Created version ${latest.versionNumber + 1} of "${tour.name}"`,
+      ...context,
+    });
+
+    return this.get(organizationId, tour.id);
+  }
+
+  async getVersion(organizationId: string, versionId: string): Promise<TourDetail> {
+    const { version, tour } = await this.assertVersion(organizationId, versionId);
+    return this.detail(tour, version);
+  }
+
+  async replaceSteps(
+    organizationId: string,
+    actorUserId: string,
+    versionId: string,
+    input: ReplaceTourStepsInput,
+    context: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<TourDetail> {
+    const { version, tour } = await this.assertVersion(organizationId, versionId);
+    if (version.status !== 'DRAFT') {
+      throw new ConflictError(
+        `Version ${version.versionNumber} is ${version.status}. Create a new draft to change it; a reviewed version is never edited in place.`,
+      );
+    }
+    if (version.contentHash !== input.expectedContentHash) {
+      throw new ConflictError('This tour changed since you loaded it. Reload the newer version before saving.');
+    }
+
+    const steps = input.steps.map(normalizeStep);
+    const branches = (input.branches ?? []) as TourBranchInput[];
+    const definition: TourDefinitionInput = { steps, branches };
+    const issues = validateTour(definition, { defaultLocale: tour.defaultLocale });
+    if (issues.length > 0) throw new TourValidationError(issues);
+
+    const hash = contentHash(definition);
+    await inTransaction(this.db, async (tx) => {
+      await tx.delete(tourSteps).where(eq(tourSteps.tourVersionId, version.id));
+      await this.insertSteps(tx, version.id, steps, branches);
+      await tx.update(tourVersions).set({ contentHash: hash }).where(eq(tourVersions.id, version.id));
+      await tx.update(tours).set({ updatedAt: new Date() }).where(eq(tours.id, tour.id));
+    });
+
+    await this.activity.record({
+      organizationId,
+      actorUserId,
+      action: 'TOUR_STEPS_UPDATED',
+      entityType: 'tour_version',
+      entityId: version.id,
+      summary: `Updated the steps of "${tour.name}" version ${version.versionNumber}`,
+      metadata: { steps: steps.length, branches: branches.length, contentHash: hash },
+      ...context,
+    });
+
+    return this.getVersion(organizationId, version.id);
+  }
+
+  /** The exact shape the player and the SDK consume: no rows, no timestamps. */
+  async playerConfig(organizationId: string, versionId: string): Promise<TourPlayerConfig> {
+    const { version, tour } = await this.assertVersion(organizationId, versionId);
+    const { steps } = await this.stepsOf(version.id);
+    return {
+      id: version.id,
+      key: tour.key,
+      name: tour.name,
+      defaultLocale: tour.defaultLocale,
+      steps: steps.map((step) => ({
+        id: step.id,
+        position: step.position,
+        kind: step.kind,
+        route: step.route,
+        selector: step.selector,
+        targetLabel: step.targetLabel,
+        title: step.title,
+        description: step.description,
+        tooltipPosition: step.tooltipPosition,
+        spotlight: step.spotlight,
+        durationMs: step.durationMs,
+        expectedAction:
+          typeof step.expectedAction?.type === 'string'
+            ? {
+                type: step.expectedAction.type as 'click' | 'input' | 'navigate',
+                selector: (step.expectedAction.selector as string | null | undefined) ?? null,
+              }
+            : null,
+      })),
+    };
+  }
+}

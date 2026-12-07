@@ -1,0 +1,153 @@
+import { z } from 'zod';
+import type { AppInstance } from '../../types.js';
+import {
+  createTourSchema,
+  createTourVersionSchema,
+  idParamSchema,
+  replaceTourStepsSchema,
+  updateTourSchema,
+} from '@devproof/shared-validation';
+import { TourValidationError } from '@devproof/tour-manager';
+import { requireCapability } from '../../plugins/auth.js';
+import { badRequest } from '../../errors.js';
+
+const projectParams = z.object({ projectId: z.string().uuid() });
+const versionParams = z.object({ versionId: z.string().uuid() });
+
+/** A tour that breaks the model's rules is a 400 with the issues attached, not a 500. */
+async function withIssues<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof TourValidationError) throw badRequest(error.message, error.issues);
+    throw error;
+  }
+}
+
+export async function tourRoutes(app: AppInstance): Promise<void> {
+  app.get(
+    '/projects/:projectId/tours',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'List the tours of a project', params: projectParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      return app.services.tours.list(auth.organizationId, projectId);
+    },
+  );
+
+  app.post(
+    '/projects/:projectId/tours',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Create a tour tied to a project version', params: projectParams, body: createTourSchema },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const body = request.body as z.infer<typeof createTourSchema>;
+      const created = await withIssues(() =>
+        app.services.tours.create(auth.organizationId, auth.userId, projectId, body, {
+          ip: request.ip,
+          userAgent: request.headers['user-agent'] ?? null,
+        }),
+      );
+      return reply.status(201).send(created);
+    },
+  );
+
+  app.get(
+    '/tours/:id',
+    { preHandler: requireCapability('tours:read'), schema: { tags: ['tours'], summary: 'Tour with its latest version', params: idParamSchema } },
+    async (request) => {
+      const auth = request.auth!;
+      const { id } = request.params as z.infer<typeof idParamSchema>;
+      return app.services.tours.get(auth.organizationId, id);
+    },
+  );
+
+  app.patch(
+    '/tours/:id',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Rename, re-kind or archive a tour', params: idParamSchema, body: updateTourSchema },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { id } = request.params as z.infer<typeof idParamSchema>;
+      return app.services.tours.update(auth.organizationId, auth.userId, id, request.body as z.infer<typeof updateTourSchema>, {
+        ip: request.ip,
+        userAgent: request.headers['user-agent'] ?? null,
+      });
+    },
+  );
+
+  app.post(
+    '/tours/:id/versions',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Create a draft from the latest version', params: idParamSchema, body: createTourVersionSchema },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { id } = request.params as z.infer<typeof idParamSchema>;
+      const body = request.body as z.infer<typeof createTourVersionSchema>;
+      const created = await app.services.tours.createVersion(auth.organizationId, auth.userId, id, body.notes, {
+        ip: request.ip,
+        userAgent: request.headers['user-agent'] ?? null,
+      });
+      return reply.status(201).send(created);
+    },
+  );
+
+  app.get(
+    '/tour-versions/:versionId',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'One tour version with its steps and branches', params: versionParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return app.services.tours.getVersion(auth.organizationId, versionId);
+    },
+  );
+
+  app.put(
+    '/tour-versions/:versionId/steps',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: {
+        tags: ['tours'],
+        summary: 'Replace the steps of a draft version',
+        params: versionParams,
+        body: replaceTourStepsSchema,
+      },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return withIssues(() =>
+        app.services.tours.replaceSteps(auth.organizationId, auth.userId, versionId, request.body as z.infer<typeof replaceTourStepsSchema>, {
+          ip: request.ip,
+          userAgent: request.headers['user-agent'] ?? null,
+        }),
+      );
+    },
+  );
+
+  app.get(
+    '/tour-versions/:versionId/config',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'The player config for one version', params: versionParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return app.services.tours.playerConfig(auth.organizationId, versionId);
+    },
+  );
+}

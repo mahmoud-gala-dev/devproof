@@ -89,7 +89,7 @@ export const TEST_STATUSES = [
 ] as const;
 export type TestStatus = (typeof TEST_STATUSES)[number];
 
-export const ARTIFACT_KINDS = ['SCREENSHOT', 'VIDEO', 'REPORT', 'DOCUMENT', 'LOG', 'OTHER'] as const;
+export const ARTIFACT_KINDS = ['SCREENSHOT', 'VIDEO', 'AUDIO', 'REPORT', 'DOCUMENT', 'LOG', 'OTHER'] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
 export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED'] as const;
@@ -106,6 +106,7 @@ export const APPROVAL_OPERATIONS = [
   'MODIFY_SOURCE',
   'DELETE_FILES',
   'CHANGE_CONFIGURATION',
+  'PUBLISH_TOUR',
 ] as const;
 export type ApprovalOperation = (typeof APPROVAL_OPERATIONS)[number];
 
@@ -139,8 +140,73 @@ export const ACTIVITY_ACTIONS = [
   'JOB_ENQUEUED',
   'JOB_CANCELLED',
   'SETTINGS_UPDATED',
+  'TOUR_CREATED',
+  'TOUR_UPDATED',
+  'TOUR_ARCHIVED',
+  'TOUR_VERSION_CREATED',
+  'TOUR_STEPS_UPDATED',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+/* ---------------------------------------------------------------- tours */
+
+/** The six framings a generated or hand-written tour can take. */
+export const TOUR_KINDS = ['EXECUTIVE', 'ADMIN', 'TRAINING', 'CUSTOMER', 'TECHNICAL', 'SALES'] as const;
+export type TourKind = (typeof TOUR_KINDS)[number];
+
+/** A tour is a product object; its versions carry the review and publish states. */
+export const TOUR_STATUSES = ['ACTIVE', 'ARCHIVED'] as const;
+export type TourStatus = (typeof TOUR_STATUSES)[number];
+
+/**
+ * A version is immutable once it leaves DRAFT: editing means a new version.
+ * VALIDATED and APPROVED are separate because an approval is bound to a content
+ * hash and a validation is bound to a run, and the two can disagree.
+ */
+export const TOUR_VERSION_STATUSES = ['DRAFT', 'VALIDATED', 'APPROVED', 'PUBLISHED', 'SUPERSEDED'] as const;
+export type TourVersionStatus = (typeof TOUR_VERSION_STATUSES)[number];
+
+export const TOUR_STEP_KINDS = ['EXPLAIN', 'ACTION'] as const;
+export type TourStepKind = (typeof TOUR_STEP_KINDS)[number];
+
+export const TOUR_LOCALES = ['en', 'ar'] as const;
+export type TourLocale = (typeof TOUR_LOCALES)[number];
+
+/** Where a tooltip is placed relative to its target. */
+export const TOUR_TOOLTIP_POSITIONS = ['auto', 'top', 'right', 'bottom', 'left'] as const;
+export type TourTooltipPosition = (typeof TOUR_TOOLTIP_POSITIONS)[number];
+
+/** The interaction an ACTION step waits for before it advances. */
+export const TOUR_ACTION_TYPES = ['click', 'input', 'navigate'] as const;
+export type TourActionType = (typeof TOUR_ACTION_TYPES)[number];
+
+export const TOUR_SCAN_STATUSES = ['QUEUED', 'RUNNING', 'PASSED', 'FAILED', 'BLOCKED'] as const;
+export type TourScanStatus = (typeof TOUR_SCAN_STATUSES)[number];
+
+/** A validation that could not run is BLOCKED and never counts as verified. */
+export const TOUR_VALIDATION_STATUSES = ['PASSED', 'FAILED', 'BLOCKED'] as const;
+export type TourValidationStatus = (typeof TOUR_VALIDATION_STATUSES)[number];
+
+/** One outcome per check, so a skipped check can never be read as a pass. */
+export const TOUR_CHECK_STATUSES = ['PASSED', 'FAILED', 'SKIPPED', 'BLOCKED'] as const;
+export type TourCheckStatus = (typeof TOUR_CHECK_STATUSES)[number];
+
+export const TOUR_MODES = ['LIVE', 'SANDBOX', 'RECORDED'] as const;
+export type TourMode = (typeof TOUR_MODES)[number];
+
+export const TOUR_EVENT_TYPES = [
+  'START',
+  'STEP_VIEW',
+  'STEP_COMPLETE',
+  'STEP_ABANDON',
+  'INTERACTION_FAILED',
+  'SKIP',
+  'COMPLETE',
+] as const;
+export type TourEventType = (typeof TOUR_EVENT_TYPES)[number];
+
+export const TOUR_DEVICE_CLASSES = ['desktop', 'tablet', 'mobile'] as const;
+export type TourDeviceClass = (typeof TOUR_DEVICE_CLASSES)[number];
 
 /** Machine-readable API error codes. Clients switch on these, not on messages. */
 export const ERROR_CODES = [

@@ -31,6 +31,7 @@
     "@devproof/shared-validation": "workspace:*",
     "@devproof/storage": "workspace:*",
     "@devproof/sync": "workspace:*",
+    "@devproof/tour-manager": "workspace:*",
     "@devproof/workflows": "workspace:*",
     "@fastify/cookie": "^11.0.1",
     "@fastify/rate-limit": "^10.2.1",

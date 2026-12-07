@@ -1,0 +1,84 @@
+import type {
+  TourKind,
+  TourStatus,
+  TourStepKind,
+  TourTooltipPosition,
+  TourValidationStatus,
+  TourVersionStatus,
+} from '@devproof/shared-types';
+import type { TourSelector, TourText } from '@devproof/tour-core';
+
+export interface TourStepView {
+  id: string;
+  position: number;
+  kind: TourStepKind;
+  route: string;
+  selector: TourSelector;
+  targetLabel: string | null;
+  title: TourText;
+  description: TourText;
+  tooltipPosition: TourTooltipPosition;
+  spotlight: Record<string, unknown>;
+  durationMs: number;
+  expectedAction: Record<string, unknown>;
+  completionCondition: Record<string, unknown>;
+  narrationScript: TourText;
+  screenshotArtifactId: string | null;
+  narrationArtifactId: string | null;
+}
+
+export interface TourBranchView {
+  id: string;
+  fromStepId: string;
+  toStepId: string;
+  condition: Record<string, unknown>;
+}
+
+export interface TourVersionView {
+  id: string;
+  tourId: string;
+  projectVersionId: string;
+  projectVersionLabel: string | null;
+  versionNumber: number;
+  status: TourVersionStatus;
+  contentHash: string;
+  notes: string | null;
+  createdAt: Date;
+  lastValidation: { status: TourValidationStatus; at: Date | null } | null;
+}
+
+export interface TourListItem {
+  id: string;
+  key: string;
+  name: string;
+  kind: TourKind;
+  status: TourStatus;
+  defaultLocale: string;
+  projectId: string;
+  versionId: string | null;
+  versionNumber: number | null;
+  versionStatus: TourVersionStatus | null;
+  contentHash: string | null;
+  stepCount: number;
+  lastValidationStatus: TourValidationStatus | null;
+  updatedAt: Date;
+  createdAt: Date;
+}
+
+export interface TourDetail {
+  tour: {
+    id: string;
+    key: string;
+    name: string;
+    kind: TourKind;
+    status: TourStatus;
+    defaultLocale: string;
+    projectId: string;
+    projectVersionId: string;
+    createdAt: Date;
+    updatedAt: Date;
+  };
+  version: TourVersionView;
+  steps: TourStepView[];
+  branches: TourBranchView[];
+}

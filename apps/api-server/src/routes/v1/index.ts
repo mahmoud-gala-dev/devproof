@@ -21,6 +21,7 @@ import { synchronizationRoutes } from './synchronization.js';
 import { clientPortalRoutes } from './client-portals.js';
 import { aiRoutes } from './ai.js';
 import { workflowRoutes } from './workflows.js';
+import { tourRoutes } from './tours.js';
 
 export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(authRoutes);
@@ -45,4 +46,5 @@ export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(clientPortalRoutes);
   await app.register(aiRoutes);
   await app.register(workflowRoutes);
+  await app.register(tourRoutes);
 }

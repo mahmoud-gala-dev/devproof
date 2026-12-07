@@ -33,6 +33,10 @@ export default defineConfig({
       '@devproof/portal': pkg('portal'),
       '@devproof/ai': pkg('ai'),
       '@devproof/project-analyzer': pkg('project-analyzer'),
+      '@devproof/tour-core/player': path.resolve(__dirname, 'packages', 'tour-core', 'src', 'player.ts'),
+      '@devproof/tour-core': pkg('tour-core'),
+      '@devproof/tour-manager': pkg('tour-manager'),
+      '@devproof/tour-player': pkg('tour-player'),
     },
   },
 });
