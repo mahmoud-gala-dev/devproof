@@ -4,6 +4,7 @@ import {
   createTourSchema,
   createTourVersionSchema,
   idParamSchema,
+  recordScanRunSchema,
   replaceTourStepsSchema,
   updateTourSchema,
 } from '@devproof/shared-validation';
@@ -99,6 +100,39 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
         userAgent: request.headers['user-agent'] ?? null,
       });
       return reply.status(201).send(created);
+    },
+  );
+
+  app.get(
+    '/projects/:projectId/tour-scans',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'The recorded scans of a project', params: projectParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      return app.services.tours.listScanRuns(auth.organizationId, projectId);
+    },
+  );
+
+  app.post(
+    '/projects/:projectId/tour-scans',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Record what a scan of this project found', params: projectParams, body: recordScanRunSchema },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const recorded = await app.services.tours.recordScanRun(
+        auth.organizationId,
+        auth.userId,
+        projectId,
+        request.body as z.infer<typeof recordScanRunSchema>,
+        { ip: request.ip, userAgent: request.headers['user-agent'] ?? null },
+      );
+      return reply.status(201).send(recorded);
     },
   );
 

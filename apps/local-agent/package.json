@@ -18,7 +18,8 @@
     "@devproof/project-analyzer": "workspace:*",
     "@devproof/qa-engine": "workspace:*",
     "@devproof/security": "workspace:*",
-    "@devproof/shared-types": "workspace:*"
+    "@devproof/shared-types": "workspace:*",
+    "@devproof/tour-scanner": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.19.2"

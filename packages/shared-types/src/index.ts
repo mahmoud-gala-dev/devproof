@@ -36,6 +36,7 @@ export const JOB_TYPES = [
   'E2E_TEST',
   'RESPONSIVE_TEST',
   'SCREENSHOT_CAPTURE',
+  'TOUR_SCAN',
   'VIDEO_RECORDING',
   // Server-executed job types. Agents never receive these: they run inside the API.
   'DOCUMENTATION_GENERATION',
@@ -145,6 +146,7 @@ export const ACTIVITY_ACTIONS = [
   'TOUR_ARCHIVED',
   'TOUR_VERSION_CREATED',
   'TOUR_STEPS_UPDATED',
+  'TOUR_SCAN_RECORDED',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 

@@ -82,3 +82,19 @@ export interface TourDetail {
   steps: TourStepView[];
   branches: TourBranchView[];
 }
+
+/** One recorded scan of a project, as the dashboard reads it. */
+export interface TourScanRunView {
+  id: string;
+  projectId: string;
+  projectVersionId: string | null;
+  baseUrl: string;
+  status: 'QUEUED' | 'RUNNING' | 'PASSED' | 'FAILED' | 'BLOCKED';
+  pageCount: number;
+  elementCount: number;
+  reason: string | null;
+  artifactId: string | null;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+  createdAt: Date;
+}

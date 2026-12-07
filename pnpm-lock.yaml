@@ -248,6 +248,9 @@ importers:
       '@devproof/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@devproof/tour-scanner':
+        specifier: workspace:*
+        version: link:../../packages/tour-scanner
     devDependencies:
       tsx:
         specifier: ^4.19.2
@@ -580,6 +583,15 @@ importers:
       react-dom:
         specifier: ^18.3.1
         version: 18.3.1(react@18.3.1)
+
+  packages/tour-scanner:
+    dependencies:
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      playwright-core:
+        specifier: ^1.49.1
+        version: 1.65.2
 
   packages/workflows:
     dependencies:

@@ -4,13 +4,14 @@ import {
   projectVersions,
   projects,
   tourBranches,
+  tourScanRuns,
   tourSteps,
   tourValidations,
   tourVersions,
   tours,
 } from '@devproof/database';
 import type { TourKind, TourStatus, TourValidationStatus, TourVersionStatus } from '@devproof/shared-types';
-import type { CreateTourInput, ReplaceTourStepsInput, UpdateTourInput } from '@devproof/shared-validation';
+import type { CreateTourInput, RecordScanRunInput, ReplaceTourStepsInput, UpdateTourInput } from '@devproof/shared-validation';
 import {
   contentHash,
   validateTour,
@@ -21,7 +22,7 @@ import {
   type TourStepInput,
 } from '@devproof/tour-core';
 import { ActivityService, ConflictError, NotFoundError, inTransaction } from '@devproof/project-manager';
-import type { TourBranchView, TourDetail, TourListItem, TourStepView, TourVersionView } from './types.js';
+import type { TourBranchView, TourDetail, TourListItem, TourScanRunView, TourStepView, TourVersionView } from './types.js';
 
 /**
  * A tour that breaks the rules of `validateTour`. The route turns it into a 400
@@ -569,6 +570,90 @@ export class TourService {
     });
 
     return this.getVersion(organizationId, version.id);
+  }
+
+
+  /**
+   * What the local agent found. A scan that reports PASSED without a single page
+   * is refused: an empty crawl is a blocked crawl, and storing it as success
+   * would let an untested tour look covered.
+   */
+  async recordScanRun(
+    organizationId: string,
+    actorUserId: string,
+    projectId: string,
+    input: RecordScanRunInput,
+    context: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<TourScanRunView> {
+    await this.assertProject(organizationId, projectId);
+    if (input.status === 'PASSED' && input.pageCount === 0) {
+      throw new ConflictError('A scan that found no page cannot be recorded as PASSED; record it as BLOCKED with the reason.');
+    }
+    if (input.projectVersionId) {
+      const [version] = await this.db
+        .select({ id: projectVersions.id })
+        .from(projectVersions)
+        .where(and(eq(projectVersions.id, input.projectVersionId), eq(projectVersions.projectId, projectId)))
+        .limit(1);
+      if (!version) throw new NotFoundError('Project version not found');
+    }
+
+    const [row] = await this.db
+      .insert(tourScanRuns)
+      .values({
+        organizationId,
+        projectId,
+        projectVersionId: input.projectVersionId ?? null,
+        baseUrl: input.baseUrl,
+        status: input.status,
+        pageCount: input.pageCount,
+        elementCount: input.elementCount,
+        resultArtifactId: input.artifactId ?? null,
+        reason: input.reason ?? (input.truncated ? 'The scan stopped at the page cap; routes beyond it were not visited.' : null),
+        startedAt: input.startedAt ? new Date(input.startedAt) : null,
+        finishedAt: input.finishedAt ? new Date(input.finishedAt) : null,
+      })
+      .returning();
+
+    await this.activity.record({
+      organizationId,
+      actorUserId,
+      action: 'TOUR_SCAN_RECORDED',
+      entityType: 'project',
+      entityId: projectId,
+      summary: `Recorded a ${input.status} scan of ${input.baseUrl} (${input.pageCount} pages, ${input.elementCount} elements)`,
+      ...context,
+    });
+
+    return this.scanRunView(row!);
+  }
+
+  async listScanRuns(organizationId: string, projectId: string): Promise<{ items: TourScanRunView[] }> {
+    await this.assertProject(organizationId, projectId);
+    const rows = await this.db
+      .select()
+      .from(tourScanRuns)
+      .where(and(eq(tourScanRuns.organizationId, organizationId), eq(tourScanRuns.projectId, projectId)))
+      .orderBy(desc(tourScanRuns.createdAt))
+      .limit(50);
+    return { items: rows.map((row) => this.scanRunView(row)) };
+  }
+
+  private scanRunView(row: typeof tourScanRuns.$inferSelect): TourScanRunView {
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      projectVersionId: row.projectVersionId,
+      baseUrl: row.baseUrl,
+      status: row.status as TourScanRunView['status'],
+      pageCount: row.pageCount,
+      elementCount: row.elementCount,
+      reason: row.reason,
+      artifactId: row.resultArtifactId,
+      startedAt: row.startedAt,
+      finishedAt: row.finishedAt,
+      createdAt: row.createdAt,
+    };
   }
 
   /** The exact shape the player and the SDK consume: no rows, no timestamps. */

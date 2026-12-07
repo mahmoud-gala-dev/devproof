@@ -6,6 +6,7 @@ import { Executor } from './executor.js';
 import { analysisHandler } from './handlers/analysis.js';
 import { testHandlers } from './handlers/tests.js';
 import { screenshotHandler, videoHandler } from './handlers/capture.js';
+import { tourScanHandler } from './handlers/tour-scan.js';
 import { AGENT_VERSION } from './version.js';
 
 function platform(): 'linux' | 'win32' | 'darwin' | 'other' {
@@ -106,7 +107,7 @@ async function runOnce(client: AgentClient, executor: Executor, config: AgentCon
 
   // Upload captured evidence before reporting, so the product can show it. A failed
   // upload is logged and the artifact is left out; it never turns into a fake URL.
-  const captured: Array<{ path: string; kind: 'SCREENSHOT' | 'VIDEO'; mimeType: string }> = [];
+  const captured: Array<{ path: string; kind: 'SCREENSHOT' | 'VIDEO' | 'OTHER'; mimeType: string }> = [];
   const payload = result.result as
     | { capture?: { path?: string; kind?: string; mimeType?: string }; testRun?: { artifacts?: Array<{ path: string; kind: string; mimeType: string }> } }
     | undefined;
@@ -118,7 +119,8 @@ async function runOnce(client: AgentClient, executor: Executor, config: AgentCon
     });
   }
   for (const artifact of payload?.testRun?.artifacts ?? []) {
-    captured.push({ path: artifact.path, kind: artifact.kind === 'VIDEO' ? 'VIDEO' : 'SCREENSHOT', mimeType: artifact.mimeType });
+    const kind = artifact.kind === 'VIDEO' ? 'VIDEO' : artifact.kind === 'OTHER' ? 'OTHER' : 'SCREENSHOT';
+    captured.push({ path: artifact.path, kind, mimeType: artifact.mimeType });
   }
   if (captured.length > 0) {
     const uploaded: Array<{ url: string; kind: string; name: string }> = [];
@@ -162,7 +164,7 @@ async function start(flags: Record<string, string | boolean>): Promise<void> {
     token: config.agentToken,
     onRetry: (attempt, error) => console.error(`network hiccup (${error.message}), retry ${attempt}`),
   });
-  const executor = new Executor([analysisHandler, ...testHandlers, screenshotHandler, videoHandler]);
+  const executor = new Executor([analysisHandler, ...testHandlers, screenshotHandler, videoHandler, tourScanHandler]);
   console.log(`agent ${config.name} (${config.agentId}) -> ${config.serverUrl}`);
   console.log(`registered operations: ${executor.supportedTypes().join(', ')}`);
 

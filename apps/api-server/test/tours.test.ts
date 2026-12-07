@@ -204,3 +204,71 @@ describe('tours: boundaries and permissions', () => {
     expect(JSON.stringify(config)).not.toMatch(/contentHash|createdAt|organizationId/);
   });
 });
+
+describe('tour scans', () => {
+  it('records what a scan found, with the counts it was given', async () => {
+    const response = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/tour-scans`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: {
+        baseUrl: 'https://tour.example/',
+        status: 'PASSED',
+        pageCount: 5,
+        elementCount: 44,
+        startedAt: '2026-12-07T10:00:00.000Z',
+        finishedAt: '2026-12-07T10:00:12.000Z',
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ status: 'PASSED', pageCount: 5, elementCount: 44, projectId });
+  });
+
+  it('refuses a scan that claims success without finding a page', async () => {
+    const response = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/tour-scans`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { baseUrl: 'https://tour.example/', status: 'PASSED', pageCount: 0, elementCount: 0 },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.message).toMatch(/no page/i);
+
+    const list = await ctx.app.inject({ method: 'GET', url: `/api/v1/projects/${projectId}/tour-scans`, headers: authHeaders(ctx.ownerCookie) });
+    expect(list.json().items).toHaveLength(1);
+  });
+
+  it('records a blocked scan with its reason, and says so in the list', async () => {
+    const blocked = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/tour-scans`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: {
+        baseUrl: 'http://169.254.169.254/',
+        status: 'BLOCKED',
+        pageCount: 0,
+        elementCount: 0,
+        reason: '169.254.169.254 is a link-local address, so the scan was refused before a browser was opened',
+      },
+    });
+    expect(blocked.statusCode).toBe(201);
+
+    const list = await ctx.app.inject({ method: 'GET', url: `/api/v1/projects/${projectId}/tour-scans`, headers: authHeaders(ctx.ownerCookie) });
+    const items = list.json().items as Array<{ status: string; reason: string | null }>;
+    expect(items.map((item) => item.status)).toEqual(['BLOCKED', 'PASSED']);
+    expect(items[0]!.reason).toMatch(/link-local/i);
+  });
+
+  it('keeps a reviewer out of recording and answers 404 for another organization', async () => {
+    const asReviewer = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/projects/${projectId}/tour-scans`,
+      headers: authHeaders(ctx.reviewerCookie),
+      payload: { baseUrl: 'https://tour.example/', status: 'FAILED', pageCount: 1, elementCount: 2 },
+    });
+    expect(asReviewer.statusCode).toBe(403);
+
+    const outsider = await ctx.app.inject({ method: 'GET', url: `/api/v1/projects/${projectId}/tour-scans`, headers: authHeaders(ctx.outsiderCookie) });
+    expect(outsider.statusCode).toBe(404);
+  });
+});

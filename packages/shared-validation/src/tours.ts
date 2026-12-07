@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TOUR_KINDS, TOUR_LOCALES, TOUR_STEP_KINDS, TOUR_TOOLTIP_POSITIONS } from '@devproof/shared-types';
+import { TOUR_KINDS, TOUR_LOCALES, TOUR_SCAN_STATUSES, TOUR_STEP_KINDS, TOUR_TOOLTIP_POSITIONS } from '@devproof/shared-types';
 import { trimmed, uuidSchema } from './common.js';
 
 /** Translatable text: a map of locale -> string. Empty maps are allowed per locale. */
@@ -63,6 +63,25 @@ export const createTourVersionSchema = z
   .strict();
 
 /**
+ * What the local agent reports after a scan. The counts come from the artifact,
+ * and a PASSED scan with no page is refused rather than stored.
+ */
+export const recordScanRunSchema = z
+  .object({
+    baseUrl: z.string().url(),
+    projectVersionId: uuidSchema.optional(),
+    status: z.enum(TOUR_SCAN_STATUSES),
+    pageCount: z.number().int().min(0).max(10_000),
+    elementCount: z.number().int().min(0).max(1_000_000),
+    truncated: z.boolean().default(false),
+    reason: z.string().trim().max(2000).optional(),
+    artifactId: uuidSchema.optional(),
+    startedAt: z.string().datetime().optional(),
+    finishedAt: z.string().datetime().optional(),
+  })
+  .strict();
+
+/**
  * Replacing steps is a whole-version operation. The caller sends the hash it
  * loaded, so two editors cannot silently overwrite each other.
  */
@@ -79,3 +98,4 @@ export type UpdateTourInput = z.infer<typeof updateTourSchema>;
 export type TourStepBody = z.infer<typeof tourStepSchema>;
 export type TourBranchBody = z.infer<typeof tourBranchSchema>;
 export type ReplaceTourStepsInput = z.infer<typeof replaceTourStepsSchema>;
+export type RecordScanRunInput = z.infer<typeof recordScanRunSchema>;
