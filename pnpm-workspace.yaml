@@ -4,5 +4,4 @@ packages:
 
 onlyBuiltDependencies:
   - esbuild
-strictDepBuilds: false
-dangerouslyAllowAllBuilds: true
+strictDepBuilds: true

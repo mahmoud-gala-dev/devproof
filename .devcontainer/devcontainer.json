@@ -10,7 +10,8 @@
     "HOST": "0.0.0.0",
     "CHROME_PATH": "/usr/bin/chromium"
   },
-  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "onCreateCommand": "bash .devcontainer/post-create.sh",
+  "postAttachCommand": "bash .devcontainer/ensure-ready.sh",
   "forwardPorts": [4000, 5173, 5174],
   "portsAttributes": {
     "4000": {
