@@ -1,0 +1,64 @@
+{
+  "name": "DevProof (Node 22, pnpm, Chromium)",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "remoteUser": "node",
+  "containerEnv": {
+    "NODE_ENV": "development",
+    "HOST": "0.0.0.0",
+    "CHROME_PATH": "/usr/bin/chromium"
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "forwardPorts": [4000, 5173, 5174],
+  "portsAttributes": {
+    "4000": {
+      "label": "DevProof API",
+      "onAutoForward": "notify",
+      "visibility": "public"
+    },
+    "5173": {
+      "label": "DevProof dashboard",
+      "onAutoForward": "notify",
+      "visibility": "public"
+    },
+    "5174": {
+      "label": "DevProof client portal",
+      "onAutoForward": "notify",
+      "visibility": "public"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "yoavbls.pretty-ts-errors",
+        "bradlc.vscode-tailwindcss",
+        "vitest.explorer",
+        "mikestead.dotenv",
+        "eamodio.gitlens",
+        "ms-azuretools.vscode-docker",
+        "redhat.vscode-yaml"
+      ],
+      "settings": {
+        "typescript.tsdk": "node_modules/typescript/lib",
+        "typescript.enablePromptUseWorkspaceTsdk": true,
+        "typescript.preferences.importModuleSpecifier": "relative",
+        "files.eol": "\n",
+        "files.trimTrailingWhitespace": true,
+        "files.insertFinalNewline": true,
+        "search.exclude": {
+          "**/node_modules": true,
+          "**/dist": true,
+          "**/data": true,
+          "pnpm-lock.yaml": true
+        },
+        "files.watcherExclude": {
+          "**/node_modules/**": true,
+          "**/dist/**": true,
+          "**/data/pg/**": true
+        }
+      }
+    }
+  }
+}

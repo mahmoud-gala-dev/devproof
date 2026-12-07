@@ -14,6 +14,7 @@
     "e2e": "playwright test --config tests/e2e/playwright.config.ts",
     "dev:api": "pnpm --filter @devproof/api-server dev",
     "dev:dashboard": "pnpm --filter @devproof/dashboard dev",
+    "dev:portal": "pnpm --filter @devproof/client-portal dev",
     "db:generate": "pnpm --filter @devproof/database generate",
     "db:migrate": "pnpm --filter @devproof/database migrate",
     "db:seed": "pnpm --filter @devproof/database seed",
