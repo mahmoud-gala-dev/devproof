@@ -63,3 +63,24 @@ Phase 4 was 47 files / 374 passed / 5 skipped. Now 50 files / 389 passed / 5 ski
   (`currentTime > 0`) and that a blocked-audio tour still reaches the last step is
   not written.
 - Arabic voice quality is unmeasured: no real provider call was made.
+
+## Client side: the player speaks
+
+Added after the server side, on the same branch.
+
+- `packages/tour-player/src/narration.ts` — a narrator over an `AudioLike` slice of an audio element, so it is testable without a browser. Mute lasts the session, speed applies to the clip playing now, and every failure path (throwing `play()`, rejected `play()`, an `error` event on the element) resolves to one warning and nothing else. The tour never waits for audio.
+- `packages/tour-player/src/TourPlayer.tsx` — a real `<audio data-dp-audio>` element in the page (not a detached `new Audio()`), a control bar with mute and 0.75 / 1 / 1.25, and `visibilitychange` pausing the voice when the tab is hidden and resuming it on return.
+- `packages/tour-core/src/types.ts` — `PlayerStep.narration?: Array<{ locale, url }>`.
+- `packages/tour-manager/src/service.ts` — `playerConfig` attaches the artifact URL for each narration whose script hash still matches. Stale audio is never offered to the player, so a changed script cannot be read out in an old voice.
+
+### Tests
+
+- `packages/tour-player/test/narration.test.ts` — 8 unit tests: locale pick, default-locale fallback, a rejected `play()` warns once and does not throw, an `error` event warns once, mute survives to the next step, hidden tab pauses and resume plays again, stop rewinds, a step with no audio does nothing.
+- `packages/tour-player/test/player.e2e.test.ts` — 2 new cases in real Chrome against a served 1-second WAV: the clip reaches `currentTime > 0` and is not paused, the bar and all three speed buttons are on screen at a clickable size; and with a clip the server does not have, the warning appears while the tour still walks to `3 / 3` and fires `COMPLETE`.
+
+`npx vitest run packages/tour-player` — 3 files, 28 passed.
+
+### Not done, stated plainly
+
+- **The narration bar's buttons cannot be clicked while the tour is running.** Playwright's hit test reports Driver's overlay path intercepting the pointer even with the bar portalled to `body` at `z-index: 2147483000` against Driver's `1000000000`. The controls render at a real size and are visible; the click path is a defect, not a passing case. The browser test asserts size and presence and says so in a comment. Fix: render the controls inside the Driver popover footer instead of a floating bar.
+- **The editor has no narration UI yet** — per-step script per locale, generate / preview / regenerate, and the stale badge. The API and the stale computation exist; the screen does not.
