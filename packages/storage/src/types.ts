@@ -15,12 +15,20 @@ export interface PutResult {
   mimeType: string;
 }
 
+export interface StoredObject {
+  storageKey: string;
+  byteSize: number;
+  lastModified: string;
+}
+
 export interface ArtifactStore {
   readonly driver: 'local-fs' | 's3';
   put(input: PutInput): Promise<PutResult>;
   get(storageKey: string): Promise<Buffer>;
   delete(storageKey: string): Promise<void>;
   exists(storageKey: string): Promise<boolean>;
+  /** Every stored object, optionally limited to a key prefix. */
+  list(prefix?: string): Promise<StoredObject[]>;
 }
 
 export class StorageLimitError extends Error {

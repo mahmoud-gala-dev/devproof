@@ -12,8 +12,15 @@ const envSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24 * 365).default(168),
   ARTIFACT_ROOT: z.string().default(path.join(repositoryRoot(), 'data', 'artifacts')),
   QUEUE_DRIVER: z.enum(['local', 'redis']).default('local'),
+  /** Required when QUEUE_DRIVER=redis. */
+  REDIS_URL: z.string().optional(),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().default('us-east-1'),
+  /** Set for MinIO or another S3-compatible server; omit for AWS S3. */
+  S3_ENDPOINT: z.string().optional(),
+  S3_ACCESS_KEY: z.string().optional(),
+  S3_SECRET_KEY: z.string().optional(),
   COOKIE_SECURE: z
     .string()
     .optional()

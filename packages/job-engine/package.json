@@ -18,6 +18,7 @@
   "dependencies": {
     "@devproof/database": "workspace:*",
     "@devproof/shared-types": "workspace:*",
-    "drizzle-orm": "^0.38.3"
+    "drizzle-orm": "^0.38.3",
+    "ioredis": "^6.1.1"
   }
 }

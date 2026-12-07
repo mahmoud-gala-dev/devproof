@@ -38,6 +38,8 @@ export function TestRunsPanel({ projectId }: { projectId: string }): JSX.Element
   const runs = useQuery<{ items: TestRun[] }>({
     queryKey: ['tests', projectId],
     queryFn: () => api.get<{ items: TestRun[] }>(`/projects/${projectId}/tests`),
+    // A queued run is reported by the agent a few seconds later; poll so the row appears without a manual reload.
+    refetchInterval: 5_000,
   });
 
   if (runs.isLoading) return <LoadingBlock rows={3} />;
@@ -108,6 +110,8 @@ export function ArtifactsPanel({ projectId, kind }: { projectId: string; kind: '
   const artifacts = useQuery<{ items: ArtifactRow[] }>({
     queryKey: ['artifacts', projectId],
     queryFn: () => api.get<{ items: ArtifactRow[] }>(`/projects/${projectId}/artifacts?limit=100`),
+    // The agent uploads a capture seconds after it claims the job; poll so it shows up on its own.
+    refetchInterval: 5_000,
   });
 
   if (artifacts.isLoading) return <LoadingBlock rows={3} />;

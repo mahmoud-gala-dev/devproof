@@ -12,6 +12,7 @@ import { metaRoutes } from './meta.js';
 import { agentRoutes } from './agents.js';
 import { analysisRoutes } from './analysis.js';
 import { testRoutes } from './tests.js';
+import { projectActionRoutes } from './project-actions.js';
 import { artifactRoutes } from './artifacts.js';
 import { documentRoutes } from './documents.js';
 import { reportRoutes } from './reports.js';
@@ -35,6 +36,7 @@ export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(agentRoutes);
   await app.register(analysisRoutes);
   await app.register(testRoutes);
+  await app.register(projectActionRoutes);
   await app.register(artifactRoutes);
   await app.register(documentRoutes);
   await app.register(reportRoutes);

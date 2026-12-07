@@ -8,6 +8,7 @@ import { formatDateTime } from '../lib/utils';
 import type { ActivityRow, Paginated, ProjectDetail } from '../lib/types';
 import { ProjectForm } from '../components/projects/ProjectForm';
 import { AnalysisPanel } from '../components/projects/AnalysisPanel';
+import { CaptureScreenshotCard, StartTestRunCard } from '../components/projects/AgentRunActions';
 import { ArtifactsPanel, TestRunsPanel } from '../components/projects/ProjectEvidence';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -186,10 +187,16 @@ export function ProjectDetailPage(): JSX.Element {
           <AnalysisPanel projectId={data.id} />
         </TabsContent>
         <TabsContent value="testing">
-          <TestRunsPanel projectId={data.id} />
+          <div className="space-y-4">
+            <StartTestRunCard projectId={data.id} />
+            <TestRunsPanel projectId={data.id} />
+          </div>
         </TabsContent>
         <TabsContent value="screenshots">
-          <ArtifactsPanel projectId={data.id} kind="SCREENSHOT" />
+          <div className="space-y-4">
+            <CaptureScreenshotCard projectId={data.id} />
+            <ArtifactsPanel projectId={data.id} kind="SCREENSHOT" />
+          </div>
         </TabsContent>
         <TabsContent value="videos">
           <ArtifactsPanel projectId={data.id} kind="VIDEO" />

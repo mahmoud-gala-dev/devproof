@@ -3,6 +3,7 @@ import type { Database } from '@devproof/database';
 import { jobLogs, jobs, projects } from '@devproof/database';
 import type { JobStatus, JobType, Paginated } from '@devproof/shared-types';
 import { SqlJobQueue } from './sql-queue.js';
+import type { JobQueue } from './types.js';
 import type { EnqueueInput, JobRecord } from './types.js';
 
 export interface JobListItem extends JobRecord {
@@ -43,10 +44,10 @@ function mapJob(job: typeof jobs.$inferSelect, projectName: string, projectKey: 
 }
 
 export class JobService {
-  readonly queue: SqlJobQueue;
+  readonly queue: JobQueue;
 
-  constructor(private readonly db: Database) {
-    this.queue = new SqlJobQueue(db);
+  constructor(private readonly db: Database, queue?: JobQueue) {
+    this.queue = queue ?? new SqlJobQueue(db);
   }
 
   async enqueue(input: EnqueueInput): Promise<{ job: JobRecord; created: boolean }> {

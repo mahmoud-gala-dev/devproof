@@ -36,19 +36,32 @@ export async function healthRoutes(app: AppInstance): Promise<void> {
     }
 
     try {
-      await mkdir(app.env.ARTIFACT_ROOT, { recursive: true });
-      await access(app.env.ARTIFACT_ROOT, constants.W_OK);
-      checks.storage = { ok: true, detail: `${app.env.STORAGE_DRIVER} driver, artifact root writable` };
+      // Report the driver that is actually storing artifacts, and prove it answers.
+      if (app.artifacts.driver === 's3') {
+        await app.artifacts.list('__health__/');
+        checks.storage = { ok: true, detail: `s3 driver, bucket ${app.env.S3_BUCKET ?? '(unset)'} answered a list` };
+      } else {
+        await mkdir(app.env.ARTIFACT_ROOT, { recursive: true });
+        await access(app.env.ARTIFACT_ROOT, constants.W_OK);
+        checks.storage = { ok: true, detail: 'local-fs driver, artifact root writable' };
+      }
     } catch (error) {
-      checks.storage = { ok: false, detail: error instanceof Error ? error.message : 'artifact root not writable' };
+      checks.storage = { ok: false, detail: error instanceof Error ? error.message : `${app.artifacts.driver} store unreachable` };
     }
 
     try {
-      const [row] = await app.db
-        .select({ queued: sql<number>`count(*)::int` })
-        .from(jobs)
-        .where(eq(jobs.status, 'QUEUED'));
-      checks.queue = { ok: true, detail: `${app.env.QUEUE_DRIVER} driver, ${row?.queued ?? 0} job(s) queued` };
+      const queue = app.services.jobs.queue;
+      if (queue.driver === 'redis') {
+        const pinged = await (queue as unknown as { ping(): Promise<{ ok: boolean; detail: string }> }).ping();
+        if (!pinged.ok) throw new Error(pinged.detail);
+        checks.queue = { ok: true, detail: `redis driver, ${pinged.detail}` };
+      } else {
+        const [row] = await app.db
+          .select({ queued: sql<number>`count(*)::int` })
+          .from(jobs)
+          .where(eq(jobs.status, 'QUEUED'));
+        checks.queue = { ok: true, detail: `sql driver, ${row?.queued ?? 0} job(s) queued` };
+      }
     } catch (error) {
       checks.queue = { ok: false, detail: error instanceof Error ? error.message : 'queue unreachable' };
     }
@@ -57,7 +70,7 @@ export async function healthRoutes(app: AppInstance): Promise<void> {
     return reply.status(ready ? 200 : 503).send({
       status: ready ? 'ready' : 'not-ready',
       checks,
-      drivers: { queue: app.env.QUEUE_DRIVER, storage: app.env.STORAGE_DRIVER },
+      drivers: { queue: app.services.jobs.queue.driver, storage: app.artifacts.driver },
       version: '0.1.0',
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isSecretPath } from '@devproof/security';
 import {
@@ -9,6 +9,7 @@ import {
   type ArtifactStore,
   type PutInput,
   type PutResult,
+  type StoredObject,
 } from './types.js';
 
 /**
@@ -60,6 +61,31 @@ export class LocalFsStore implements ArtifactStore {
 
   async delete(storageKey: string): Promise<void> {
     await rm(this.absolute(storageKey), { force: true });
+  }
+
+  async list(prefix = ''): Promise<StoredObject[]> {
+    const out: StoredObject[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          await walk(full);
+          continue;
+        }
+        const key = path.relative(this.root, full).split(path.sep).join('/');
+        if (prefix && !key.startsWith(prefix)) continue;
+        const info = await stat(full);
+        out.push({ storageKey: key, byteSize: info.size, lastModified: info.mtime.toISOString() });
+      }
+    };
+    await walk(this.root);
+    return out;
   }
 
   async exists(storageKey: string): Promise<boolean> {

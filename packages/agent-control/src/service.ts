@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Database } from '@devproof/database';
 import { agentFolders, agentPairings, agents } from '@devproof/database';
 import { createOpaqueToken, createPairingCode, hashToken, normalizePairingCode, safeEqualHex } from '@devproof/security';
-import { SqlJobQueue } from '@devproof/job-engine';
+import { SqlJobQueue, type JobQueue } from '@devproof/job-engine';
 import type { AgentFolder, AgentView, ClaimedJob, Heartbeat, JobResult, PairRequest, PairResponse } from '@devproof/agent-protocol';
 import type { AgentStatus } from '@devproof/shared-types';
 
@@ -27,10 +27,10 @@ export interface AgentIdentity {
 }
 
 export class AgentService {
-  private readonly queue: SqlJobQueue;
+  private readonly queue: JobQueue;
 
-  constructor(private readonly db: Database) {
-    this.queue = new SqlJobQueue(db);
+  constructor(private readonly db: Database, queue?: JobQueue) {
+    this.queue = queue ?? new SqlJobQueue(db);
   }
 
   async createPairingCode(input: {
