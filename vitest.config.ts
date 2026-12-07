@@ -1,0 +1,28 @@
+import path from 'node:path';
+import { defineConfig } from 'vitest/config';
+
+const pkg = (name: string) => path.resolve(__dirname, 'packages', name, 'src', 'index.ts');
+
+export default defineConfig({
+  test: {
+    include: ['packages/*/test/**/*.test.ts', 'apps/api-server/test/**/*.test.ts'],
+    environment: 'node',
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
+    pool: 'forks',
+    reporters: ['default'],
+  },
+  resolve: {
+    alias: {
+      '@devproof/shared-types': pkg('shared-types'),
+      '@devproof/shared-validation': pkg('shared-validation'),
+      '@devproof/database': pkg('database'),
+      '@devproof/security': pkg('security'),
+      '@devproof/logging': pkg('logging'),
+      '@devproof/authentication': pkg('authentication'),
+      '@devproof/project-manager': pkg('project-manager'),
+      '@devproof/job-engine': pkg('job-engine'),
+      '@devproof/storage': pkg('storage'),
+    },
+  },
+});

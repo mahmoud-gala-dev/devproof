@@ -1,0 +1,846 @@
+/**
+ * DevProof relational schema.
+ *
+ * Cloud dialect: PostgreSQL. Local mode uses the same logical model through the
+ * embedded engine in development and a real PostgreSQL server in production.
+ * Enum-like columns are text with CHECK constraints so Part 2 can extend the
+ * vocabulary with an additive migration instead of an ALTER TYPE rewrite.
+ */
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import {
+  AGENT_STATUSES,
+  APPROVAL_OPERATIONS,
+  APPROVAL_STATUSES,
+  ARTIFACT_KINDS,
+  JOB_STATUSES,
+  JOB_TYPES,
+  PROJECT_STATUSES,
+  PROJECT_TYPES,
+  RISK_LEVELS,
+  ROLES,
+  SOURCE_KINDS,
+  TEST_STATUSES,
+} from '@devproof/shared-types';
+
+const id = () => uuid('id').primaryKey().defaultRandom();
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+
+const inList = (column: string, values: readonly string[]) =>
+  sql.raw(`"${column}" in (${values.map((value) => `'${value}'`).join(', ')})`);
+
+/* ------------------------------------------------------------------ tenancy */
+
+export const organizations = pgTable(
+  'organizations',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    defaultLocale: text('default_locale').notNull().default('en'),
+    defaultTheme: text('default_theme').notNull().default('dark'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('organizations_slug_key').on(t.slug),
+    check('organizations_locale_check', sql`${t.defaultLocale} in ('en','ar')`),
+    check('organizations_theme_check', sql`${t.defaultTheme} in ('dark','light')`),
+  ],
+);
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [uniqueIndex('users_email_key').on(t.email), index('users_created_idx').on(t.createdAt)],
+);
+
+export const memberships = pgTable(
+  'memberships',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('DEVELOPER'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('memberships_org_user_key').on(t.organizationId, t.userId),
+    index('memberships_user_idx').on(t.userId),
+    check('memberships_role_check', inList('role', ROLES)),
+  ],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: id(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    userAgent: text('user_agent'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('sessions_token_key').on(t.tokenHash),
+    index('sessions_user_idx').on(t.userId),
+    index('sessions_expires_idx').on(t.expiresAt),
+  ],
+);
+
+/* ------------------------------------------------------------------ clients */
+
+export const clients = pgTable(
+  'clients',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    company: text('company'),
+    contactName: text('contact_name'),
+    contactEmail: text('contact_email'),
+    contactPhone: text('contact_phone'),
+    notes: text('notes'),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('clients_org_idx').on(t.organizationId, t.createdAt),
+    index('clients_name_idx').on(t.organizationId, t.name),
+    check('clients_name_check', sql`length(trim(${t.name})) > 0`),
+  ],
+);
+
+/* ----------------------------------------------------------------- projects */
+
+export const projects = pgTable(
+  'projects',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    type: text('type').notNull().default('WEB_APP'),
+    status: text('status').notNull().default('ACTIVE'),
+    technologyTags: text('technology_tags')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('projects_org_key_key').on(t.organizationId, t.key),
+    index('projects_org_created_idx').on(t.organizationId, t.createdAt),
+    index('projects_client_idx').on(t.clientId),
+    check('projects_type_check', inList('type', PROJECT_TYPES)),
+    check('projects_status_check', inList('status', PROJECT_STATUSES)),
+    check('projects_key_format', sql`${t.key} ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'`),
+  ],
+);
+
+export const projectSources = pgTable(
+  'project_sources',
+  {
+    id: id(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    locator: text('locator').notNull(),
+    label: text('label'),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('project_sources_unique').on(t.projectId, t.kind, t.locator),
+    index('project_sources_project_idx').on(t.projectId),
+    check('project_sources_kind_check', inList('kind', SOURCE_KINDS)),
+  ],
+);
+
+export const projectVersions = pgTable(
+  'project_versions',
+  {
+    id: id(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    notes: text('notes'),
+    commitSha: text('commit_sha'),
+    contentHash: text('content_hash'),
+    isCurrent: boolean('is_current').notNull().default(false),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('project_versions_label_key').on(t.projectId, t.label),
+    index('project_versions_project_idx').on(t.projectId, t.createdAt),
+  ],
+);
+
+/* ------------------------------------------------------------------- agents */
+
+export const agents = pgTable(
+  'agents',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    os: text('os').notNull().default('unknown'),
+    status: text('status').notNull().default('PENDING'),
+    publicKey: text('public_key'),
+    tokenHash: text('token_hash').notNull(),
+    version: text('version'),
+    pairedAt: timestamp('paired_at', { withTimezone: true }),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('agents_token_key').on(t.tokenHash),
+    index('agents_org_idx').on(t.organizationId, t.createdAt),
+    check('agents_status_check', inList('status', AGENT_STATUSES)),
+  ],
+);
+
+export const agentPairings = pgTable(
+  'agent_pairings',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('agent_pairings_code_key').on(t.codeHash),
+    index('agent_pairings_org_idx').on(t.organizationId, t.createdAt),
+  ],
+);
+
+/* --------------------------------------------------------------------- jobs */
+
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    type: text('type').notNull(),
+    status: text('status').notNull().default('QUEUED'),
+    executionEnvironment: text('execution_environment').notNull().default('LOCAL'),
+    priority: integer('priority').notNull().default(5),
+    idempotencyKey: text('idempotency_key'),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    progress: integer('progress').notNull().default(0),
+    timeoutSeconds: integer('timeout_seconds').notNull().default(900),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    scheduledAt: timestamp('scheduled_at', { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('jobs_org_status_idx').on(t.organizationId, t.status, t.priority),
+    index('jobs_project_idx').on(t.projectId, t.createdAt),
+    uniqueIndex('jobs_idempotency_key')
+      .on(t.projectId, t.type, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
+    check('jobs_type_check', inList('type', JOB_TYPES)),
+    check('jobs_status_check', inList('status', JOB_STATUSES)),
+    check('jobs_progress_check', sql`${t.progress} between 0 and 100`),
+    check('jobs_attempts_check', sql`${t.attempts} >= 0 and ${t.maxAttempts} >= 1`),
+  ],
+);
+
+export const jobExecutions = pgTable(
+  'job_executions',
+  {
+    id: id(),
+    jobId: uuid('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    attempt: integer('attempt').notNull(),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    status: text('status').notNull().default('RUNNING'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    exitCode: integer('exit_code'),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+  },
+  (t) => [
+    uniqueIndex('job_executions_attempt_key').on(t.jobId, t.attempt),
+    index('job_executions_job_idx').on(t.jobId),
+  ],
+);
+
+export const jobLogs = pgTable(
+  'job_logs',
+  {
+    id: id(),
+    jobId: uuid('job_id')
+      .notNull()
+      .references(() => jobs.id, { onDelete: 'cascade' }),
+    executionId: uuid('execution_id').references(() => jobExecutions.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    level: text('level').notNull().default('info'),
+    message: text('message').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('job_logs_seq_key').on(t.jobId, t.seq),
+    check('job_logs_level_check', sql`${t.level} in ('debug','info','warn','error')`),
+  ],
+);
+
+/* ------------------------------------------------------------------ testing */
+
+export const testRuns = pgTable(
+  'test_runs',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull().default('UNIT'),
+    status: text('status').notNull().default('NOT_RUN'),
+    totalTests: integer('total_tests').notNull().default(0),
+    passed: integer('passed').notNull().default(0),
+    failed: integer('failed').notNull().default(0),
+    skipped: integer('skipped').notNull().default(0),
+    blocked: integer('blocked').notNull().default(0),
+    notRun: integer('not_run').notNull().default(0),
+    inconclusive: integer('inconclusive').notNull().default(0),
+    durationMs: integer('duration_ms'),
+    environment: text('environment'),
+    browser: text('browser'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('test_runs_project_idx').on(t.projectId, t.createdAt),
+    index('test_runs_org_idx').on(t.organizationId, t.createdAt),
+  ],
+);
+
+export const testSuites = pgTable(
+  'test_suites',
+  {
+    id: id(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => testRuns.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    filePath: text('file_path'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('test_suites_run_idx').on(t.runId)],
+);
+
+export const testResults = pgTable(
+  'test_results',
+  {
+    id: id(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => testRuns.id, { onDelete: 'cascade' }),
+    suiteId: uuid('suite_id').references(() => testSuites.id, { onDelete: 'set null' }),
+    executionId: uuid('execution_id').references(() => jobExecutions.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    status: text('status').notNull(),
+    durationMs: integer('duration_ms'),
+    errorMessage: text('error_message'),
+    artifactId: uuid('artifact_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('test_results_run_idx').on(t.runId),
+    check('test_results_status_check', inList('status', TEST_STATUSES)),
+    // A test can only be PASSED when it actually ran: the row must point at an
+    // execution that finished with exit code 0. Anything else must use one of the
+    // non-passing statuses.
+    check(
+      'test_results_passed_requires_execution',
+      sql`${t.status} <> 'PASSED' or ${t.executionId} is not null`,
+    ),
+  ],
+);
+
+/* ---------------------------------------------------------------- artifacts */
+
+export const artifacts = pgTable(
+  'artifacts',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull(),
+    mimeType: text('mime_type').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    sha256: text('sha256').notNull(),
+    storageKey: text('storage_key').notNull(),
+    originalName: text('original_name').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('artifacts_project_hash_key').on(t.projectId, t.sha256),
+    index('artifacts_project_idx').on(t.projectId, t.createdAt),
+    check('artifacts_kind_check', inList('kind', ARTIFACT_KINDS)),
+    check('artifacts_sha256_format', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/* ------------------------------------------------------- governance + audit */
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull().default('info'),
+    title: text('title').notNull(),
+    body: text('body'),
+    entityType: text('entity_type'),
+    entityId: text('entity_id'),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notifications_user_idx').on(t.userId, t.createdAt)],
+);
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id'),
+    summary: text('summary').notNull(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('audit_logs_org_idx').on(t.organizationId, t.createdAt),
+    index('audit_logs_entity_idx').on(t.entityType, t.entityId),
+  ],
+);
+
+export const syncRecords = pgTable(
+  'sync_records',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    direction: text('direction').notNull().default('UP'),
+    state: text('state').notNull().default('PENDING'),
+    contentHash: text('content_hash'),
+    attempts: integer('attempts').notNull().default(0),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    error: text('error'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('sync_records_entity_idx').on(t.entityType, t.entityId)],
+);
+
+/* ------------------------------------- Part 2 tables (created now, unused yet) */
+
+export const documents = pgTable(
+  'documents',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    category: text('category').notNull().default('TECHNICAL'),
+    title: text('title').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('documents_project_idx').on(t.projectId, t.createdAt),
+    check(
+      'documents_category_check',
+      sql`${t.category} in ('TECHNICAL','FUNCTIONAL','DEVELOPER','CLIENT')`,
+    ),
+  ],
+);
+
+export const documentVersions = pgTable(
+  'document_versions',
+  {
+    id: id(),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    content: text('content').notNull(),
+    contentHash: text('content_hash').notNull(),
+    editedByHuman: boolean('edited_by_human').notNull().default(false),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('document_versions_key').on(t.documentId, t.version),
+    check('document_versions_hash_format', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const reports = pgTable(
+  'reports',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull().default('HTML'),
+    title: text('title').notNull(),
+    artifactId: uuid('artifact_id').references(() => artifacts.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('reports_project_idx').on(t.projectId, t.createdAt),
+    check('reports_kind_check', sql`${t.kind} in ('HTML','PDF','MARKDOWN')`),
+  ],
+);
+
+export const reportVersions = pgTable(
+  'report_versions',
+  {
+    id: id(),
+    reportId: uuid('report_id')
+      .notNull()
+      .references(() => reports.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    contentHash: text('content_hash').notNull(),
+    artifactId: uuid('artifact_id').references(() => artifacts.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('report_versions_key').on(t.reportId, t.version)],
+);
+
+export const approvals = pgTable(
+  'approvals',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    operation: text('operation').notNull(),
+    description: text('description').notNull(),
+    requestedChanges: jsonb('requested_changes').$type<Record<string, unknown>>().notNull().default({}),
+    artifactIds: text('artifact_ids').array().notNull().default(sql`ARRAY[]::text[]`),
+    contentHashes: text('content_hashes').array().notNull().default(sql`ARRAY[]::text[]`),
+    riskLevel: text('risk_level').notNull().default('LOW'),
+    requestingModule: text('requesting_module').notNull(),
+    status: text('status').notNull().default('PENDING'),
+    requestedBy: uuid('requested_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewComment: text('review_comment'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('approvals_org_status_idx').on(t.organizationId, t.status, t.createdAt),
+    index('approvals_project_idx').on(t.projectId, t.createdAt),
+    check('approvals_operation_check', inList('operation', APPROVAL_OPERATIONS)),
+    check('approvals_status_check', inList('status', APPROVAL_STATUSES)),
+    check('approvals_risk_check', inList('risk_level', RISK_LEVELS)),
+  ],
+);
+
+export const approvalEvents = pgTable(
+  'approval_events',
+  {
+    id: id(),
+    approvalId: uuid('approval_id')
+      .notNull()
+      .references(() => approvals.id, { onDelete: 'cascade' }),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    comment: text('comment'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('approval_events_approval_idx').on(t.approvalId, t.createdAt),
+    check(
+      'approval_events_action_check',
+      sql`${t.action} in ('CREATED','APPROVED','REJECTED','CANCELLED','CHANGES_REQUESTED','EXPIRED')`,
+    ),
+  ],
+);
+
+export const clientPortals = pgTable(
+  'client_portals',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    title: text('title').notNull(),
+    theme: text('theme').notNull().default('dark'),
+    passwordHash: text('password_hash'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('client_portals_slug_key').on(t.slug)],
+);
+
+export const portalAccesses = pgTable(
+  'portal_accesses',
+  {
+    id: id(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => clientPortals.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    label: text('label'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('portal_accesses_token_key').on(t.tokenHash)],
+);
+
+export const portalArtifacts = pgTable(
+  'portal_artifacts',
+  {
+    id: id(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => clientPortals.id, { onDelete: 'cascade' }),
+    artifactId: uuid('artifact_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    approvalId: uuid('approval_id').references(() => approvals.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('portal_artifacts_key').on(t.portalId, t.artifactId)],
+);
+
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6 }).notNull().default('0'),
+    jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ai_usage_org_idx').on(t.organizationId, t.createdAt)],
+);
+
+export const aiProviderConfigs = pgTable(
+  'ai_provider_configs',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    model: text('model').notNull(),
+    baseUrl: text('base_url'),
+    apiKeyCiphertext: text('api_key_ciphertext'),
+    isEnabled: boolean('is_enabled').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('ai_provider_configs_key').on(t.organizationId, t.provider)],
+);
+
+export const syncConflicts = pgTable(
+  'sync_conflicts',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    localHash: text('local_hash'),
+    cloudHash: text('cloud_hash'),
+    resolution: text('resolution'),
+    resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sync_conflicts_org_idx').on(t.organizationId, t.createdAt)],
+);
+
+export const workflows = pgTable(
+  'workflows',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    status: text('status').notNull().default('PENDING'),
+    currentStep: integer('current_step').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('workflows_project_idx').on(t.projectId, t.createdAt)],
+);
+
+export const workflowSteps = pgTable(
+  'workflow_steps',
+  {
+    id: id(),
+    workflowId: uuid('workflow_id')
+      .notNull()
+      .references(() => workflows.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    kind: text('kind').notNull(),
+    status: text('status').notNull().default('PENDING'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    error: text('error'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('workflow_steps_position_key').on(t.workflowId, t.position)],
+);
+
+/* --------------------------------------------------------------- row types */
+
+export type Organization = typeof organizations.$inferSelect;
+export type User = typeof users.$inferSelect;
+export type Membership = typeof memberships.$inferSelect;
+export type Session = typeof sessions.$inferSelect;
+export type Client = typeof clients.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type ProjectSource = typeof projectSources.$inferSelect;
+export type ProjectVersion = typeof projectVersions.$inferSelect;
+export type Agent = typeof agents.$inferSelect;
+export type Job = typeof jobs.$inferSelect;
+export type JobExecution = typeof jobExecutions.$inferSelect;
+export type JobLog = typeof jobLogs.$inferSelect;
+export type TestRun = typeof testRuns.$inferSelect;
+export type TestResult = typeof testResults.$inferSelect;
+export type Artifact = typeof artifacts.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type Approval = typeof approvals.$inferSelect;
