@@ -57,6 +57,26 @@ export function createDriverHost(options: DriverHostOptions): DriverHost {
     footer.className = 'dp-tour-footer';
     footer.setAttribute('data-dp-footer', '');
 
+    Object.assign(footer.style, {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: '12px',
+      marginTop: '10px',
+    });
+    const styleButton = (button: HTMLButtonElement, accent: boolean): void => {
+      Object.assign(button.style, {
+        padding: '5px 12px',
+        borderRadius: '6px',
+        border: '1px solid #d1d5db',
+        background: accent ? '#2563eb' : '#ffffff',
+        color: accent ? '#ffffff' : '#111827',
+        fontSize: '13px',
+        lineHeight: '18px',
+        cursor: 'pointer',
+      });
+    };
+
     const progress = document.createElement('span');
     progress.className = 'dp-tour-progress';
     progress.setAttribute('data-dp-footer-progress', '');
@@ -71,6 +91,7 @@ export function createDriverHost(options: DriverHostOptions): DriverHost {
       previous.textContent = locale === 'ar' ? 'السابق' : 'Previous';
       previous.setAttribute('data-dp-prev', '');
       previous.addEventListener('click', () => options.onPrevious());
+      styleButton(previous, false);
       buttons.appendChild(previous);
     }
 
@@ -79,6 +100,7 @@ export function createDriverHost(options: DriverHostOptions): DriverHost {
     next.setAttribute('data-dp-next', '');
     next.textContent = index === total - 1 ? (locale === 'ar' ? 'تم' : 'Done') : locale === 'ar' ? 'التالي' : 'Next';
     next.addEventListener('click', () => options.onNext());
+    styleButton(next, true);
     buttons.appendChild(next);
 
     const skip = document.createElement('button');
@@ -87,7 +109,11 @@ export function createDriverHost(options: DriverHostOptions): DriverHost {
     skip.className = 'dp-tour-skip';
     skip.textContent = locale === 'ar' ? 'تخطي' : 'Skip';
     skip.addEventListener('click', () => options.onSkip());
+    styleButton(skip, false);
     buttons.appendChild(skip);
+
+    Object.assign(progress.style, { fontSize: '12px', opacity: '0.7', whiteSpace: 'nowrap' });
+    Object.assign(buttons.style, { display: 'flex', alignItems: 'center', gap: '6px' });
 
     footer.appendChild(progress);
     footer.appendChild(buttons);
