@@ -42,6 +42,19 @@ It prints a pairing code; paste it in the dashboard under **Local Agents**, then
 
 No local setup at all: `docs/CODESPACES.md` describes the GitHub Codespace, which installs, builds, migrates, seeds and forwards all three ports on its own.
 
+## Push this to GitHub
+
+The repository arrives as a git bundle. Cloning a bundle already sets `origin` to the bundle file, so `git remote add origin ...` fails with `remote origin already exists`. Point the existing remote at GitHub instead. PowerShell on Windows:
+
+```powershell
+git clone <the-bundle-file>.bundle devproof
+cd devproof
+git remote set-url origin https://github.com/mahmoud-gala-dev/devproof.git
+git push -u origin main
+```
+
+If you would rather keep the bundle as a remote, rename it first (`git remote rename origin bundle`) and then add GitHub as `origin`.
+
 ## Tests
 
 ```bash

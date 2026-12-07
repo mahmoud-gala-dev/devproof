@@ -6,9 +6,10 @@ import type {
   ProjectType,
   Role,
   SessionUser,
+  SourceKind,
 } from '@devproof/shared-types';
 
-export type { ActivityAction, JobStatus, JobType, ProjectStatus, ProjectType, Role, SessionUser };
+export type { ActivityAction, JobStatus, JobType, ProjectStatus, ProjectType, Role, SessionUser, SourceKind };
 
 export interface Paginated<T> {
   items: T[];
@@ -84,7 +85,7 @@ export interface ProjectVersion {
 }
 
 export interface ProjectDetail extends ProjectListItem {
-  sources: Array<{ id: string; kind: string; locator: string; label: string | null; isPrimary: boolean }>;
+  sources: Array<{ id: string; kind: SourceKind; locator: string; label: string | null; isPrimary: boolean }>;
   versions: ProjectVersion[];
   client: { id: string; name: string; company: string | null } | null;
   counts: { jobs: number; jobsRunning: number; testRuns: number; artifacts: number };

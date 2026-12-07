@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SOURCE_KINDS, type SourceKind } from '@devproof/shared-types';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { useMeta } from '../../hooks/useMeta';
@@ -24,6 +25,20 @@ const formSchema = z.object({
 });
 
 type FormValues = z.infer<typeof formSchema>;
+
+type SourceField = 'localPath' | 'repoUrl' | 'deployedUrl';
+
+/**
+ * One input per source kind. The kind strings come from the shared constant and
+ * the record is exhaustive over it, so renaming or adding a kind fails the build
+ * here instead of producing a request the API rejects with "Request validation
+ * failed".
+ */
+const SOURCE_FIELD_BY_KIND: Record<SourceKind, SourceField> = {
+  LOCAL_DIRECTORY: 'localPath',
+  GIT_REPOSITORY: 'repoUrl',
+  PUBLIC_WEBSITE: 'deployedUrl',
+};
 
 export function ProjectForm({
   open,
@@ -50,6 +65,9 @@ export function ProjectForm({
 
   useEffect(() => {
     if (!open) return;
+    const sources = project?.sources ?? [];
+    const locatorFor = (field: SourceField): string =>
+      sources.find((source) => SOURCE_FIELD_BY_KIND[source.kind] === field)?.locator ?? '';
     form.reset({
       name: project?.name ?? '',
       description: project?.description ?? '',
@@ -57,19 +75,18 @@ export function ProjectForm({
       status: project?.status ?? 'ACTIVE',
       clientId: project?.clientId ?? '',
       tags: project?.technologyTags?.join(', ') ?? '',
-      localPath: project?.sources?.find((source) => source.kind === 'LOCAL_PATH')?.locator ?? '',
-      repoUrl: project?.sources?.find((source) => source.kind === 'GIT_REPO')?.locator ?? '',
-      deployedUrl: project?.sources?.find((source) => source.kind === 'DEPLOYED_URL')?.locator ?? '',
+      localPath: locatorFor('localPath'),
+      repoUrl: locatorFor('repoUrl'),
+      deployedUrl: locatorFor('deployedUrl'),
     });
   }, [open, project, form]);
 
   const save = useMutation({
     mutationFn: async (values: FormValues) => {
-      const sources = [
-        values.localPath ? { kind: 'LOCAL_PATH', locator: values.localPath.trim() } : null,
-        values.repoUrl ? { kind: 'GIT_REPO', locator: values.repoUrl.trim() } : null,
-        values.deployedUrl ? { kind: 'DEPLOYED_URL', locator: values.deployedUrl.trim() } : null,
-      ].filter(Boolean);
+      const sources = SOURCE_KINDS.map((kind) => {
+        const locator = values[SOURCE_FIELD_BY_KIND[kind]]?.trim();
+        return locator ? { kind, locator } : null;
+      }).filter((source): source is { kind: SourceKind; locator: string } => source !== null);
       const payload = {
         name: values.name.trim(),
         description: values.description?.trim() ?? '',
@@ -140,7 +157,7 @@ export function ProjectForm({
             <Input id="project-tags" {...form.register('tags')} placeholder="React, Fastify, Postgres" />
           </Field>
           <Field label={t('projects.form.localPath')} htmlFor="project-path" hint={t('projects.form.localPathHint')}>
-            <Input id="project-path" {...form.register('localPath')} placeholder="/home/dev/projects/checkout" dir="ltr" />
+            <Input id="project-path" {...form.register('localPath')} placeholder="E:\projects\checkout" dir="ltr" />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('projects.form.repoUrl')} htmlFor="project-repo">
