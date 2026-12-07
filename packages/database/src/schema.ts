@@ -941,8 +941,10 @@ export const workflows = pgTable(
     projectId: uuid('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
+    definitionKey: text('definition_key').notNull().default('PROJECT_DELIVERY'),
     status: text('status').notNull().default('PENDING'),
     currentStep: integer('current_step').notNull().default(0),
+    error: text('error'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -957,8 +959,12 @@ export const workflowSteps = pgTable(
       .notNull()
       .references(() => workflows.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
+    key: text('key').notNull().default(''),
+    title: text('title').notNull().default(''),
     kind: text('kind').notNull(),
     status: text('status').notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    detail: text('detail'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
     error: text('error'),

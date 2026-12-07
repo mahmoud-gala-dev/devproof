@@ -80,6 +80,9 @@ importers:
       '@devproof/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@devproof/workflows':
+        specifier: workspace:*
+        version: link:../../packages/workflows
       '@fastify/cookie':
         specifier: ^11.0.1
         version: 11.1.5
@@ -510,6 +513,25 @@ importers:
       drizzle-orm:
         specifier: ^0.38.3
         version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
+
+  packages/workflows:
+    dependencies:
+      '@devproof/database':
+        specifier: workspace:*
+        version: link:../database
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
 
 packages:
 

@@ -36,6 +36,13 @@
       "when": 1796607142520,
       "tag": "0004_glamorous_micromacro",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796607976540,
+      "tag": "0005_large_paibok",
+      "breakpoints": true
     }
   ]
 }
