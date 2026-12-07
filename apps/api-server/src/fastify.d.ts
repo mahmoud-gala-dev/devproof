@@ -4,6 +4,7 @@ import type { JobService } from '@devproof/job-engine';
 import type { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
 import type { AgentService } from '@devproof/agent-control';
 import type { AnalysisService } from '@devproof/project-analyzer';
+import type { TestRunService } from '@devproof/qa-engine';
 import type { ArtifactStore } from '@devproof/storage';
 import type { Env } from './env.js';
 
@@ -17,6 +18,7 @@ export interface Services {
   activity: ActivityService;
   agents: AgentService;
   analyses: AnalysisService;
+  tests: TestRunService;
 }
 
 declare module 'fastify' {

@@ -15,6 +15,7 @@
   "dependencies": {
     "@devproof/agent-protocol": "workspace:*",
     "@devproof/project-analyzer": "workspace:*",
+    "@devproof/qa-engine": "workspace:*",
     "@devproof/security": "workspace:*",
     "@devproof/shared-types": "workspace:*"
   },

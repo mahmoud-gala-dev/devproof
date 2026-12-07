@@ -19,6 +19,7 @@
     "@devproof/logging": "workspace:*",
     "@devproof/project-analyzer": "workspace:*",
     "@devproof/project-manager": "workspace:*",
+    "@devproof/qa-engine": "workspace:*",
     "@devproof/security": "workspace:*",
     "@devproof/shared-types": "workspace:*",
     "@devproof/shared-validation": "workspace:*",

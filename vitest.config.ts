@@ -23,6 +23,8 @@ export default defineConfig({
       '@devproof/project-manager': pkg('project-manager'),
       '@devproof/job-engine': pkg('job-engine'),
       '@devproof/storage': pkg('storage'),
+      '@devproof/qa-engine': pkg('qa-engine'),
+      '@devproof/project-analyzer': pkg('project-analyzer'),
     },
   },
 });

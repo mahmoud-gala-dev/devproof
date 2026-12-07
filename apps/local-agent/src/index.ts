@@ -4,6 +4,7 @@ import { loadConfig, saveConfig, appendHistory, readHistory, redactToken, config
 import { AgentClient, AgentHttpError } from './client.js';
 import { Executor } from './executor.js';
 import { analysisHandler } from './handlers/analysis.js';
+import { testHandlers } from './handlers/tests.js';
 import { AGENT_VERSION } from './version.js';
 
 function platform(): 'linux' | 'win32' | 'darwin' | 'other' {
@@ -121,7 +122,7 @@ async function start(flags: Record<string, string | boolean>): Promise<void> {
     token: config.agentToken,
     onRetry: (attempt, error) => console.error(`network hiccup (${error.message}), retry ${attempt}`),
   });
-  const executor = new Executor([analysisHandler]);
+  const executor = new Executor([analysisHandler, ...testHandlers]);
   console.log(`agent ${config.name} (${config.agentId}) -> ${config.serverUrl}`);
   console.log(`registered operations: ${executor.supportedTypes().join(', ')}`);
 

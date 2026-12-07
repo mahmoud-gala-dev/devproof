@@ -22,17 +22,25 @@ const analysisPayload = z
   })
   .strict();
 
+/**
+ * Test payloads stay strict: only these fields are accepted, so a job can never
+ * smuggle in a shell command. The job type decides the suite; a unit or
+ * integration run needs folderPath, a browser run needs baseUrl.
+ */
 const testPayload = z
   .object({
     projectId: z.string().uuid().optional(),
-    folderPath: z.string().min(1),
-    suite: z.enum(['unit', 'integration', 'e2e', 'responsive']),
-    command: z.enum(['vitest', 'playwright']),
-    routes: z.array(z.string()).max(200).default([]),
+    folderPath: z.string().min(1).optional(),
+    baseUrl: z.string().url().optional(),
+    testPath: z.string().min(1).max(400).optional(),
+    routes: z.array(z.string().max(400)).max(200).default([]),
     viewports: z.array(z.number().int().min(240).max(4096)).max(10).default([]),
     timeoutSeconds: z.number().int().min(10).max(3600).default(600),
   })
-  .strict();
+  .strict()
+  .refine((value) => Boolean(value.folderPath || value.baseUrl), {
+    message: 'folderPath or baseUrl is required',
+  });
 
 const capturePayload = z
   .object({

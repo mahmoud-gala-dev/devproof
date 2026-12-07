@@ -11,6 +11,7 @@ import { notificationRoutes } from './notifications.js';
 import { metaRoutes } from './meta.js';
 import { agentRoutes } from './agents.js';
 import { analysisRoutes } from './analysis.js';
+import { testRoutes } from './tests.js';
 
 export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(authRoutes);
@@ -25,4 +26,5 @@ export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(metaRoutes);
   await app.register(agentRoutes);
   await app.register(analysisRoutes);
+  await app.register(testRoutes);
 }

@@ -101,6 +101,19 @@ export async function agentApiRoutes(app: AppInstance): Promise<void> {
           report: analysis as Parameters<typeof app.services.analyses.save>[0]['report'],
         });
       }
+      const testRun = (result.result as { testRun?: unknown } | undefined)?.testRun;
+      const testProjectId = (result.result as { projectId?: string } | undefined)?.projectId;
+      if (testRun && testProjectId) {
+        const run = testRun as Parameters<typeof app.services.tests.save>[0]['run'];
+        await app.services.tests.save({
+          organizationId: identity.organizationId,
+          projectId: testProjectId,
+          jobId: id,
+          agentId: identity.agentId,
+          attempt: 1,
+          run: { ...run, startedAt: new Date(run.startedAt), endedAt: new Date(run.endedAt) },
+        });
+      }
       request.log.info({ jobId: id, outcome: result.outcome }, 'agent reported job result');
       return reply.status(204).send();
     },

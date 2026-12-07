@@ -44,6 +44,9 @@ importers:
       '@devproof/project-manager':
         specifier: workspace:*
         version: link:../../packages/project-manager
+      '@devproof/qa-engine':
+        specifier: workspace:*
+        version: link:../../packages/qa-engine
       '@devproof/security':
         specifier: workspace:*
         version: link:../../packages/security
@@ -181,6 +184,9 @@ importers:
       '@devproof/project-analyzer':
         specifier: workspace:*
         version: link:../../packages/project-analyzer
+      '@devproof/qa-engine':
+        specifier: workspace:*
+        version: link:../../packages/qa-engine
       '@devproof/security':
         specifier: workspace:*
         version: link:../../packages/security
@@ -312,6 +318,21 @@ importers:
       drizzle-orm:
         specifier: ^0.38.3
         version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
+
+  packages/qa-engine:
+    dependencies:
+      '@devproof/database':
+        specifier: workspace:*
+        version: link:../database
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
+      playwright-core:
+        specifier: ^1.49.1
+        version: 1.65.2
 
   packages/security: {}
 
@@ -2378,6 +2399,11 @@ packages:
   pirates@4.0.7:
     resolution: {integrity: sha512-TfySrs/5nm8fQJDcBDuUng3VOUKsd7S+zqvbOTiGXHfxX4wK31ard+hoNuvkicM/2YFzlpDgABOevKSsB4G/FA==}
     engines: {node: '>= 6'}
+
+  playwright-core@1.65.2:
+    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   postcss-import@15.1.0:
     resolution: {integrity: sha512-hpr+J05B2FVYUAXHeK1YyI267J/dDDhMU6B6civm8hSY1jYJnBXxzKDKDswzJmtLHryrjhnDjqqp/49t8FALew==}
@@ -4627,6 +4653,8 @@ snapshots:
       thread-stream: 3.2.0
 
   pirates@4.0.7: {}
+
+  playwright-core@1.65.2: {}
 
   postcss-import@15.1.0(postcss@8.5.34):
     dependencies:
