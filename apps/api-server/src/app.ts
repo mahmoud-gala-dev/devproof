@@ -16,6 +16,7 @@ import { connectDatabase } from './plugins/database.js';
 import { healthRoutes } from './routes/health.js';
 import { v1Routes } from './routes/v1/index.js';
 import { agentApiRoutes } from './routes/agent-api.js';
+import { portalApiRoutes } from './routes/portal-api.js';
 
 export type App = AppInstance;
 
@@ -90,6 +91,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   await app.register(healthRoutes);
   await app.register(v1Routes, { prefix: '/api/v1' });
   await app.register(agentApiRoutes, { prefix: '/api/agent' });
+  await app.register(portalApiRoutes, { prefix: '/api/portal' });
 
   app.addHook('onClose', async () => {
     if (!options.database) await database.close();

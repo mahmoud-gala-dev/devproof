@@ -10,6 +10,7 @@ import { DocumentationPage } from './pages/Documentation';
 import { ReportsPage } from './pages/Reports';
 import { ApprovalsPage } from './pages/Approvals';
 import { SynchronizationPage } from './pages/Synchronization';
+import { ClientPortalsPage } from './pages/ClientPortals';
 import { DemoStudioPage } from './pages/DemoStudio';
 import { ClientDetailPage } from './pages/ClientDetail';
 import { ClientsPage } from './pages/Clients';
@@ -62,7 +63,7 @@ export function App(): JSX.Element {
         <Route path="/ai" element={<Part2ModulePage title={t('nav.ai')} />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/synchronization" element={<SynchronizationPage />} />
-        <Route path="/portals" element={<Part2ModulePage title={t('nav.portals')} />} />
+        <Route path="/portals" element={<ClientPortalsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

@@ -30,6 +30,7 @@ export default defineConfig({
       '@devproof/approvals': pkg('approvals'),
       '@devproof/cloud': pkg('cloud'),
       '@devproof/sync': pkg('sync'),
+      '@devproof/portal': pkg('portal'),
       '@devproof/project-analyzer': pkg('project-analyzer'),
     },
   },

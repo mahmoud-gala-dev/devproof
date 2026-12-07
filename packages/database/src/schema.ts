@@ -778,6 +778,16 @@ export const clientPortals = pgTable(
     slug: text('slug').notNull(),
     title: text('title').notNull(),
     theme: text('theme').notNull().default('dark'),
+    /** Client-facing branding. Nothing here is derived from internal data. */
+    companyName: text('company_name'),
+    logoArtifactId: uuid('logo_artifact_id').references(() => artifacts.id, { onDelete: 'set null' }),
+    accentColor: text('accent_color').notNull().default('#0ea5e9'),
+    introduction: text('introduction'),
+    features: jsonb('features').$type<Array<{ title: string; description: string }>>().notNull().default([]),
+    deliveryNotes: text('delivery_notes'),
+    contactEmail: text('contact_email'),
+    contactPhone: text('contact_phone'),
+    locale: text('locale').notNull().default('en'),
     passwordHash: text('password_hash'),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
@@ -816,9 +826,32 @@ export const portalArtifacts = pgTable(
       .notNull()
       .references(() => artifacts.id, { onDelete: 'cascade' }),
     approvalId: uuid('approval_id').references(() => approvals.id, { onDelete: 'restrict' }),
+    /** The approved snapshot the portal serves, copied at publication time. */
+    snapshotSha256: text('snapshot_sha256'),
+    snapshotStorageKey: text('snapshot_storage_key'),
+    label: text('label'),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('portal_artifacts_key').on(t.portalId, t.artifactId)],
+);
+
+/** Every attempt to open a portal or one of its files, granted or denied. */
+export const portalVisits = pgTable(
+  'portal_visits',
+  {
+    id: id(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => clientPortals.id, { onDelete: 'cascade' }),
+    accessId: uuid('access_id').references(() => portalAccesses.id, { onDelete: 'set null' }),
+    outcome: text('outcome').notNull(),
+    reason: text('reason'),
+    path: text('path'),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('portal_visits_portal_idx').on(t.portalId, t.createdAt)],
 );
 
 export const aiUsage = pgTable(

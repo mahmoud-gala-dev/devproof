@@ -1,0 +1,15 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    port: 5174,
+    strictPort: true,
+    proxy: {
+      // Same origin as the API in development so the portal password cookie works.
+      '/api': { target: 'http://127.0.0.1:4000', changeOrigin: false },
+    },
+  },
+  build: { outDir: 'dist', sourcemap: false },
+});

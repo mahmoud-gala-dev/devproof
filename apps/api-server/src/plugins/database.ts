@@ -9,6 +9,7 @@ import { DocumentationService } from '@devproof/documentation';
 import { ReportService } from '@devproof/reporting';
 import { ApprovalService } from '@devproof/approvals';
 import { SyncService } from '@devproof/sync';
+import { PortalService } from '@devproof/portal';
 import { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
 import { LocalFsStore, type ArtifactStore } from '@devproof/storage';
 
@@ -21,6 +22,7 @@ export async function connectDatabase(
   const db = handle.db;
 
   app.decorate('db', db);
+  const store: ArtifactStore = new LocalFsStore(app.env.ARTIFACT_ROOT);
   app.decorate('services', {
     users: new UserService(db),
     sessions: new SessionService(db, { ttlHours: app.env.SESSION_TTL_HOURS }),
@@ -36,8 +38,8 @@ export async function connectDatabase(
     reports: new ReportService(db),
     approvals: new ApprovalService(db),
     sync: new SyncService(db),
+    portals: new PortalService(db, store),
   });
-  const store: ArtifactStore = new LocalFsStore(app.env.ARTIFACT_ROOT);
   app.decorate('artifacts', store);
   return handle;
 }
