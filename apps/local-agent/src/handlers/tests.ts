@@ -28,6 +28,7 @@ function handlerFor(type: JobType): JobHandler {
         viewports?: number[];
         testPath?: string;
         timeoutSeconds?: number;
+        auth?: { loginPath?: string; email: string; password: string; emailSelector?: string; passwordSelector?: string; submitSelector?: string } | null;
       };
 
       let run: TestRunResult;
@@ -48,6 +49,7 @@ function handlerFor(type: JobType): JobHandler {
           kind,
           screenshotDir: `/tmp/devproof-artifacts/${job.projectId}/${kind.toLowerCase()}-${Date.now()}`,
           timeoutMs: payload.timeoutSeconds ? payload.timeoutSeconds * 1000 : undefined,
+          auth: payload.auth ?? null,
         });
       } else {
         if (!payload.folderPath) {

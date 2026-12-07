@@ -5,6 +5,16 @@ import { chromium } from 'playwright-core';
 import type { TestCaseResult, TestRunResult } from './types.js';
 import { blockedRun, runStatusFrom } from './types.js';
 
+export interface BrowserAuth {
+  /** Page that hosts the sign-in form; defaults to the base URL. */
+  loginPath?: string;
+  email: string;
+  password: string;
+  emailSelector?: string;
+  passwordSelector?: string;
+  submitSelector?: string;
+}
+
 export interface BrowserRunOptions {
   baseUrl: string;
   routes: string[];
@@ -14,6 +24,8 @@ export interface BrowserRunOptions {
   timeoutMs?: number;
   /** Path to a Chrome/Chromium binary. Falls back to CHROME_PATH then the usual locations. */
   executablePath?: string;
+  /** Optional sign-in performed once, before the checks, so the app is not a login wall. */
+  auth?: BrowserAuth | null;
 }
 
 function findBrowser(): string | null {
@@ -59,6 +71,36 @@ export async function runBrowserChecks(options: BrowserRunOptions): Promise<Test
 
   const results: TestCaseResult[] = [];
   const artifacts: TestRunResult['artifacts'] = [];
+
+  // Sign in once and reuse the session for every route and viewport. Without this
+  // an authenticated app answers 401 and the layout was never really seen.
+  let storageState: Awaited<ReturnType<Awaited<ReturnType<typeof browser.newContext>>['storageState']>> | undefined;
+  let authError: string | null = null;
+  if (options.auth) {
+    const authContext = await browser.newContext();
+    const authPage = await authContext.newPage();
+    try {
+      const loginUrl = new URL(options.auth.loginPath ?? '/', options.baseUrl).toString();
+      await authPage.goto(loginUrl, { waitUntil: 'networkidle', timeout: options.timeoutMs ?? 30_000 });
+      const submitSelector = options.auth.submitSelector ?? 'button[type=submit]';
+      // Wait for the form to be interactive: clicking before hydration does nothing.
+      await authPage.waitForSelector(submitSelector, { state: 'visible', timeout: options.timeoutMs ?? 30_000 });
+      await authPage.fill(options.auth.emailSelector ?? 'input[type=email], input[name=email]', options.auth.email);
+      await authPage.fill(options.auth.passwordSelector ?? 'input[type=password], input[name=password]', options.auth.password);
+      const loginUrlPath = new URL(loginUrl).pathname;
+      await authPage.click(submitSelector);
+      await Promise.race([
+        authPage.waitForURL((url) => url.pathname !== loginUrlPath, { timeout: 15_000 }),
+        authPage.waitForTimeout(15_000),
+      ]).catch(() => undefined);
+      await authPage.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
+      storageState = await authContext.storageState();
+    } catch (error) {
+      authError = error instanceof Error ? error.message.slice(0, 300) : String(error);
+    } finally {
+      await authContext.close();
+    }
+  }
   const routes = options.routes.length > 0 ? options.routes : ['/'];
   const viewports = options.viewports.length > 0 ? options.viewports : [375, 1440];
 
@@ -69,7 +111,7 @@ export async function runBrowserChecks(options: BrowserRunOptions): Promise<Test
         const pageStarted = Date.now();
         const consoleErrors: string[] = [];
         const failedRequests: string[] = [];
-        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        const context = await browser.newContext({ viewport: { width, height: 900 }, ...(storageState ? { storageState } : {}) });
         const page = await context.newPage();
         page.on('console', (message) => {
           if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 300));
@@ -111,6 +153,22 @@ export async function runBrowserChecks(options: BrowserRunOptions): Promise<Test
         }
 
         const problems: string[] = [];
+        const authWall = failedRequests.some((entry) => entry.startsWith('401') || entry.startsWith('403'));
+        if (authWall && !options.auth) {
+          results.push({
+            name,
+            suite: options.kind,
+            status: 'BLOCKED',
+            durationMs: Date.now() - pageStarted,
+            errorMessage: 'authentication required: this app answered 401/403 and no credentials are configured for the project, so the layout was never seen',
+            executed: false,
+          });
+          await context.close();
+          continue;
+        }
+        if (authWall && options.auth) {
+          problems.push(`sign-in did not take effect${authError ? ` (${authError})` : ''}: the app still answered 401/403`);
+        }
         if (consoleErrors.length > 0) problems.push(`${consoleErrors.length} console error(s): ${consoleErrors.slice(0, 3).join(' | ')}`);
         if (failedRequests.length > 0) problems.push(`${failedRequests.length} failed request(s): ${failedRequests.slice(0, 3).join(' | ')}`);
         if (hasOverflow) problems.push(`horizontal overflow: content ${overflow.scrollWidth}px wide in a ${overflow.clientWidth}px viewport`);

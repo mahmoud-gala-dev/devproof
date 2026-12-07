@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@devproof/agent-protocol": "workspace:*",
+    "@devproof/demo-studio": "workspace:*",
     "@devproof/project-analyzer": "workspace:*",
     "@devproof/qa-engine": "workspace:*",
     "@devproof/security": "workspace:*",

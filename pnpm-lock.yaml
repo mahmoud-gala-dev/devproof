@@ -181,6 +181,9 @@ importers:
       '@devproof/agent-protocol':
         specifier: workspace:*
         version: link:../../packages/agent-protocol
+      '@devproof/demo-studio':
+        specifier: workspace:*
+        version: link:../../packages/demo-studio
       '@devproof/project-analyzer':
         specifier: workspace:*
         version: link:../../packages/project-analyzer
@@ -273,6 +276,16 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.15
+
+  packages/demo-studio:
+    dependencies:
+      playwright-core:
+        specifier: ^1.49.1
+        version: 1.65.2
+    devDependencies:
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
 
   packages/job-engine:
     dependencies:

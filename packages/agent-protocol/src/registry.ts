@@ -36,6 +36,17 @@ const testPayload = z
     routes: z.array(z.string().max(400)).max(200).default([]),
     viewports: z.array(z.number().int().min(240).max(4096)).max(10).default([]),
     timeoutSeconds: z.number().int().min(10).max(3600).default(600),
+    auth: z
+      .object({
+        loginPath: z.string().max(400).default('/'),
+        email: z.string().min(1).max(320),
+        password: z.string().min(1).max(320),
+        emailSelector: z.string().max(400).optional(),
+        passwordSelector: z.string().max(400).optional(),
+        submitSelector: z.string().max(400).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine((value) => Boolean(value.folderPath || value.baseUrl), {
@@ -45,7 +56,7 @@ const testPayload = z
 const capturePayload = z
   .object({
     projectId: z.string().uuid().optional(),
-    folderPath: z.string().min(1),
+    folderPath: z.string().min(1).optional(),
     baseUrl: z.string().url(),
     scenario: z.string().min(1).max(120).default('default'),
     viewport: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).strict(),
