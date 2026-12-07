@@ -74,8 +74,8 @@ export function OverviewPage(): JSX.Element {
         <Stat label={t('overview.pendingApprovals')} value={data.pendingApprovals} icon={<ShieldCheck className="h-4 w-4" />} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
+      <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+        <Card className="min-w-0 lg:col-span-1">
           <CardHeader>
             <CardTitle>{t('overview.statusBreakdown')}</CardTitle>
           </CardHeader>

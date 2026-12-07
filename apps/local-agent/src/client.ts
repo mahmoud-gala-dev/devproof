@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { AgentFolder, ClaimedJob, Heartbeat, JobResult, PairResponse } from '@devproof/agent-protocol';
 
 export interface AgentClientOptions {
@@ -53,6 +55,26 @@ export class AgentClient {
       }
     }
     throw lastError;
+  }
+
+  /** Upload one captured file (screenshot, video) so the product can show it. */
+  async uploadArtifact(input: {
+    projectId: string;
+    jobId: string;
+    kind: 'SCREENSHOT' | 'VIDEO' | 'REPORT' | 'DOCUMENT' | 'LOG' | 'OTHER';
+    mimeType: string;
+    filePath: string;
+    originalName?: string;
+  }): Promise<{ id: string; url: string }> {
+    const data = await readFile(input.filePath);
+    return this.request<{ id: string; url: string }>('POST', '/api/agent/artifacts', {
+      projectId: input.projectId,
+      jobId: input.jobId,
+      kind: input.kind,
+      mimeType: input.mimeType,
+      originalName: input.originalName ?? path.basename(input.filePath),
+      dataBase64: data.toString('base64'),
+    });
   }
 
   static pair(serverUrl: string, input: { code: string; name: string; platform: string; version: string }): Promise<PairResponse> {

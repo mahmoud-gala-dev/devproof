@@ -103,6 +103,45 @@ async function runOnce(client: AgentClient, executor: Executor, config: AgentCon
   const started = Date.now();
   console.log(`claimed ${job.type} (${job.id})`);
   const result = await executor.execute(job, { authorizedRoots: roots, log: (message) => console.log(`  ${message}`) });
+
+  // Upload captured evidence before reporting, so the product can show it. A failed
+  // upload is logged and the artifact is left out; it never turns into a fake URL.
+  const captured: Array<{ path: string; kind: 'SCREENSHOT' | 'VIDEO'; mimeType: string }> = [];
+  const payload = result.result as
+    | { capture?: { path?: string; kind?: string; mimeType?: string }; testRun?: { artifacts?: Array<{ path: string; kind: string; mimeType: string }> } }
+    | undefined;
+  if (payload?.capture?.path) {
+    captured.push({
+      path: payload.capture.path,
+      kind: payload.capture.kind === 'VIDEO' ? 'VIDEO' : 'SCREENSHOT',
+      mimeType: payload.capture.mimeType ?? 'application/octet-stream',
+    });
+  }
+  for (const artifact of payload?.testRun?.artifacts ?? []) {
+    captured.push({ path: artifact.path, kind: artifact.kind === 'VIDEO' ? 'VIDEO' : 'SCREENSHOT', mimeType: artifact.mimeType });
+  }
+  if (captured.length > 0) {
+    const uploaded: Array<{ url: string; kind: string; name: string }> = [];
+    for (const artifact of captured) {
+      try {
+        const stored = await client.uploadArtifact({
+          projectId: job.projectId,
+          jobId: job.id,
+          kind: artifact.kind,
+          mimeType: artifact.mimeType,
+          filePath: artifact.path,
+        });
+        uploaded.push({ url: stored.url, kind: artifact.kind, name: artifact.path.split('/').pop() ?? 'artifact' });
+      } catch (error) {
+        console.error(`artifact upload failed for ${artifact.path}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (uploaded.length > 0) {
+      (result.result as Record<string, unknown>).uploadedArtifacts = uploaded;
+      console.log(`  uploaded ${uploaded.length} artifact(s)`);
+    }
+  }
+
   await client.reportResult(job.id, result);
   await appendHistory({
     at: new Date().toISOString(),

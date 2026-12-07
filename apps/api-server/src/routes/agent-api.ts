@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { artifacts } from '@devproof/database';
 import type { AppInstance } from '../types.js';
 import { AgentPairingError } from '@devproof/agent-control';
 import {
@@ -72,6 +73,55 @@ export async function agentApiRoutes(app: AppInstance): Promise<void> {
       const identity = request.agent!;
       const job = await app.services.agents.claimJob(identity);
       return { job };
+    },
+  );
+
+  const uploadSchema = z.object({
+    projectId: z.string().uuid(),
+    jobId: z.string().uuid().optional(),
+    kind: z.enum(['SCREENSHOT', 'VIDEO', 'REPORT', 'DOCUMENT', 'LOG', 'OTHER']),
+    mimeType: z.string().min(3).max(120),
+    originalName: z.string().min(1).max(200),
+    dataBase64: z.string().min(1),
+  });
+
+  app.post(
+    '/artifacts',
+    {
+      preHandler: requireAgent(),
+      bodyLimit: 40 * 1024 * 1024,
+      schema: { tags: ['agent'], summary: 'Upload a captured artifact (screenshot, video, report)', body: uploadSchema },
+    },
+    async (request) => {
+      const identity = request.agent!;
+      const body = request.body as z.infer<typeof uploadSchema>;
+      const data = Buffer.from(body.dataBase64, 'base64');
+      const stored = await app.artifacts.put({
+        data,
+        originalName: body.originalName,
+        mimeType: body.mimeType,
+        projectId: body.projectId,
+        kind: body.kind,
+      });
+      const [row] = await app.db
+        .insert(artifacts)
+        .values({
+          organizationId: identity.organizationId,
+          projectId: body.projectId,
+          jobId: body.jobId ?? null,
+          kind: body.kind,
+          mimeType: stored.mimeType,
+          byteSize: stored.byteSize,
+          sha256: stored.sha256,
+          storageKey: stored.storageKey,
+          originalName: body.originalName,
+        })
+        .onConflictDoUpdate({
+          target: [artifacts.projectId, artifacts.sha256],
+          set: { originalName: body.originalName },
+        })
+        .returning();
+      return { id: row!.id, url: `/api/v1/artifacts/${row!.id}/file`, byteSize: stored.byteSize };
     },
   );
 
