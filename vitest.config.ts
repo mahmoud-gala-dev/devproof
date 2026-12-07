@@ -26,6 +26,7 @@ export default defineConfig({
       '@devproof/qa-engine': pkg('qa-engine'),
       '@devproof/demo-studio': pkg('demo-studio'),
       '@devproof/documentation': pkg('documentation'),
+      '@devproof/reporting': pkg('reporting'),
       '@devproof/project-analyzer': pkg('project-analyzer'),
     },
   },

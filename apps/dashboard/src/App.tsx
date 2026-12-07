@@ -7,6 +7,7 @@ import { ActivityPage } from './pages/ActivityPage';
 import { AgentsPage } from './pages/Agents';
 import { QaPage } from './pages/Qa';
 import { DocumentationPage } from './pages/Documentation';
+import { ReportsPage } from './pages/Reports';
 import { DemoStudioPage } from './pages/DemoStudio';
 import { ClientDetailPage } from './pages/ClientDetail';
 import { ClientsPage } from './pages/Clients';
@@ -55,7 +56,7 @@ export function App(): JSX.Element {
         <Route path="/demo-studio" element={<DemoStudioPage />} />
         <Route path="/agents" element={<AgentsPage />} />
         <Route path="/documentation" element={<DocumentationPage />} />
-        <Route path="/reports" element={<Part2ModulePage title={t('nav.reports')} />} />
+        <Route path="/reports" element={<ReportsPage />} />
         <Route path="/ai" element={<Part2ModulePage title={t('nav.ai')} />} />
         <Route path="/approvals" element={<Part2ModulePage title={t('nav.approvals')} />} />
         <Route path="/portals" element={<Part2ModulePage title={t('nav.portals')} />} />

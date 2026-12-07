@@ -50,6 +50,9 @@ importers:
       '@devproof/qa-engine':
         specifier: workspace:*
         version: link:../../packages/qa-engine
+      '@devproof/reporting':
+        specifier: workspace:*
+        version: link:../../packages/reporting
       '@devproof/security':
         specifier: workspace:*
         version: link:../../packages/security
@@ -367,6 +370,21 @@ importers:
       playwright-core:
         specifier: ^1.49.1
         version: 1.65.2
+
+  packages/reporting:
+    dependencies:
+      '@devproof/database':
+        specifier: workspace:*
+        version: link:../database
+      '@devproof/documentation':
+        specifier: workspace:*
+        version: link:../documentation
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
 
   packages/security: {}
 

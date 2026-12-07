@@ -6,6 +6,7 @@ import { AgentService } from '@devproof/agent-control';
 import { AnalysisService } from '@devproof/project-analyzer';
 import { TestRunService } from '@devproof/qa-engine';
 import { DocumentationService } from '@devproof/documentation';
+import { ReportService } from '@devproof/reporting';
 import { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
 import { LocalFsStore, type ArtifactStore } from '@devproof/storage';
 
@@ -30,6 +31,7 @@ export async function connectDatabase(
     analyses: new AnalysisService(db),
     tests: new TestRunService(db),
     documentation: new DocumentationService(db),
+    reports: new ReportService(db),
   });
   const store: ArtifactStore = new LocalFsStore(app.env.ARTIFACT_ROOT);
   app.decorate('artifacts', store);
