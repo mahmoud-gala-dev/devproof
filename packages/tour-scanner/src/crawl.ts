@@ -1,7 +1,7 @@
 import { ScanRefusedError, assertScannableUrl, isCrawlableLink } from './guard.js';
 import { redactText } from './redact.js';
 import { scoreSelector } from './selectors.js';
-import type { RawPageFacts, ScanResult, ScannedPage } from './types.js';
+import type { InteractionProbe, RawPageFacts, ScanResult, ScannedPage } from './types.js';
 
 /**
  * What the crawl needs from a browser. Keeping it this small is what lets the
@@ -13,6 +13,11 @@ export interface ScannerPage {
   screenshot(path: string): Promise<void>;
   /** Request methods seen since the page opened, for the never-non-GET check. */
   requestLog?(): { total: number; nonGet: string[] };
+  /**
+   * Click one control and report what it did. Optional: a page that cannot probe
+   * simply produces no interaction facts, which the result then says.
+   */
+  probe?(candidate: { selector: string; name: string }): Promise<{ outcome: InteractionProbe['outcome']; detail: string }>;
 }
 
 export interface ScanOptions {
@@ -22,6 +27,10 @@ export interface ScanOptions {
   maxPages?: number;
   maxDepth?: number;
   allowLocal?: boolean;
+  /** Click the safe controls on each page and record what happened. */
+  probeInteractions?: boolean;
+  /** How many controls per page may be clicked. Small on purpose. */
+  maxProbes?: number;
   viewport?: { width: number; height: number };
   now?: () => Date;
 }
@@ -100,6 +109,33 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
       }
     }
 
+    let interactions: InteractionProbe[] = [];
+    if (options.probeInteractions && options.page.probe) {
+      const limit = options.maxProbes ?? 5;
+      const candidates = facts.elements
+        .map((element) => ({ element, scored: scoreSelector(element) }))
+        .filter((entry) => entry.element.destructive !== true && ['button', 'a', 'input', 'summary'].includes(entry.element.tag))
+        .slice(0, limit);
+      for (const candidate of candidates) {
+        try {
+          const probed = await options.page.probe({ selector: candidate.scored.selector.selector, name: candidate.element.name });
+          interactions.push({
+            name: redactText(candidate.element.name),
+            selector: candidate.scored.selector.selector,
+            outcome: probed.outcome,
+            detail: redactText(probed.detail),
+          });
+        } catch (error) {
+          interactions.push({
+            name: redactText(candidate.element.name),
+            selector: candidate.scored.selector.selector,
+            outcome: 'no-change',
+            detail: redactText(`the click could not be observed: ${error instanceof Error ? error.message : String(error)}`),
+          });
+        }
+      }
+    }
+
     pages.push({
       url: pageUrl.toString(),
       path: pathOf(pageUrl),
@@ -129,6 +165,7 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
           destructive: element.destructive,
         };
       }),
+      interactions,
       screenshotPath,
       screenshotError,
     });

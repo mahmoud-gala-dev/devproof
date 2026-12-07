@@ -69,6 +69,7 @@ export const tourScanHandler: JobHandler = {
         maxPages: payload.maxPages,
         maxDepth: payload.maxDepth,
         allowLocal: payload.allowLocal,
+        probeInteractions: payload.probeInteractions,
         viewport: payload.viewport,
       });
     } finally {
@@ -100,6 +101,7 @@ export const tourScanHandler: JobHandler = {
           elementCount: result.elementCount,
           truncated: result.truncated,
           requests: result.requests,
+          interactions: result.pages.reduce((total, page) => total + page.interactions.length, 0),
           baseUrl: result.baseUrl,
           startedAt: result.startedAt,
           finishedAt: result.finishedAt,

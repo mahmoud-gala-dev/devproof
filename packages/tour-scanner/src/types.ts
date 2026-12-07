@@ -60,8 +60,20 @@ export interface ScannedPage {
   tables: number;
   cardRegions: number;
   elements: ScannedElement[];
+  interactions: InteractionProbe[];
   screenshotPath: string | null;
   screenshotError: string | null;
+}
+
+/**
+ * What one control did when it was clicked. Recorded only when the job asked for
+ * probing, and never for a destructive control.
+ */
+export interface InteractionProbe {
+  name: string;
+  selector: string;
+  outcome: 'dialog' | 'navigated' | 'changed' | 'no-change';
+  detail: string;
 }
 
 export interface ScanResult {

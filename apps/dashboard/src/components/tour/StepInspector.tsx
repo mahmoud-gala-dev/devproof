@@ -1,4 +1,5 @@
 import type { TourStepInput } from '@devproof/tour-core/player';
+import { useI18n } from '../../lib/i18n';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 
@@ -16,10 +17,11 @@ export interface StepInspectorProps {
  * copy is written, so editing Arabic never touches English.
  */
 export function StepInspector({ step, locale, onLocaleChange, onChange }: StepInspectorProps): JSX.Element {
+  const { t } = useI18n();
   if (!step) {
     return (
       <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground" data-testid="inspector-empty">
-        Select a step to edit its copy, route, selector and tooltip.
+        {t('editor.inspectorEmpty')}
       </div>
     );
   }
@@ -32,8 +34,10 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
   return (
     <div className="space-y-3" data-testid="step-inspector">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Step {step.position}</h3>
-        <div className="flex gap-1" role="group" aria-label="Editing locale">
+        <h3 className="text-sm font-medium">
+          {t('editor.stepNumber', { position: step.position })}
+        </h3>
+        <div className="flex gap-1" role="group" aria-label={t('editor.editingLocale')}>
           {(['en', 'ar'] as const).map((option) => (
             <Button
               key={option}
@@ -50,12 +54,12 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
 
       {missing ? (
         <p className="rounded-md border border-warning/40 bg-warning/10 p-2 text-xs" data-testid="inspector-missing-target">
-          This step has neither a selector nor a screenshot, so it cannot be saved.
+          {t('editor.missingTarget')}
         </p>
       ) : null}
 
       <label className="block text-xs font-medium">
-        Title ({locale})
+        {t('editor.titleField', { locale })}
         <input
           className="mt-1 w-full rounded-md border bg-background p-2 text-sm"
           value={title}
@@ -65,7 +69,7 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
       </label>
 
       <label className="block text-xs font-medium">
-        Description ({locale})
+        {t('editor.descriptionField', { locale })}
         <textarea
           className="mt-1 w-full rounded-md border bg-background p-2 text-sm"
           rows={3}
@@ -76,7 +80,7 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
       </label>
 
       <label className="block text-xs font-medium">
-        Route
+        {t('editor.route')}
         <input
           className="mt-1 w-full rounded-md border bg-background p-2 text-sm"
           value={step.route}
@@ -86,7 +90,7 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
       </label>
 
       <label className="block text-xs font-medium">
-        Selector
+        {t('editor.selector')}
         <input
           className="mt-1 w-full rounded-md border bg-background p-2 font-mono text-xs"
           value={selector}
@@ -97,19 +101,19 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
 
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-xs font-medium">
-          Kind
+          {t('editor.kind')}
           <select
             className="mt-1 w-full rounded-md border bg-background p-2 text-sm"
             value={step.kind}
             onChange={(event) => onChange({ kind: event.target.value as TourStepInput['kind'] })}
             data-testid="inspector-kind"
           >
-            <option value="EXPLAIN">Explain</option>
-            <option value="ACTION">Action</option>
+            <option value="EXPLAIN">{t('editor.kindExplain')}</option>
+            <option value="ACTION">{t('editor.kindAction')}</option>
           </select>
         </label>
         <label className="block text-xs font-medium">
-          Tooltip
+          {t('editor.tooltip')}
           <select
             className="mt-1 w-full rounded-md border bg-background p-2 text-sm"
             value={step.tooltipPosition ?? 'auto'}
@@ -127,8 +131,8 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
 
       {step.kind === 'ACTION' ? (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Badge tone="warning">Sandbox only</Badge>
-          An action step is validated in the sandbox; it is never replayed against a production URL.
+          <Badge tone="warning">{t('editor.sandboxOnly')}</Badge>
+          {t('editor.actionStepNote')}
         </p>
       ) : null}
     </div>

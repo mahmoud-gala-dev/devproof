@@ -47,6 +47,16 @@ interface TourStepRow {
   title: Record<string, string>;
 }
 
+interface ScanRunRow {
+  id: string;
+  status: string;
+  baseUrl: string;
+  pageCount: number;
+  elementCount: number;
+  reason: string | null;
+  createdAt: string;
+}
+
 interface TourDetailResponse {
   tour: { id: string; name: string; kind: string; defaultLocale: string; projectVersionId: string };
   version: { id: string; versionNumber: number; status: string; contentHash: string; projectVersionLabel: string | null };
@@ -94,6 +104,12 @@ export function ToursPage(): JSX.Element {
   const tours = useQuery<{ items: TourRow[] }>({
     queryKey: ['tours', projectId],
     queryFn: () => api.get<{ items: TourRow[] }>(`/projects/${projectId}/tours`),
+    enabled: Boolean(projectId),
+  });
+
+  const scans = useQuery<{ items: ScanRunRow[] }>({
+    queryKey: ['tour-scans', projectId],
+    queryFn: () => api.get<{ items: ScanRunRow[] }>(`/projects/${projectId}/tour-scans`),
     enabled: Boolean(projectId),
   });
 
@@ -253,7 +269,21 @@ export function ToursPage(): JSX.Element {
 
           <Card>
             <CardHeader>
-              <CardTitle>{t('tours.list')}</CardTitle>
+              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t('tours.list')}</span>
+                <span className="flex items-center gap-2 text-xs font-normal" data-testid="scan-state">
+                  {t('tours.scan')}:{' '}
+                  <Badge tone={validationTone(scans.data?.items[0]?.status ?? null)}>
+                    {scans.data?.items[0]?.status ?? t('tours.scanNone')}
+                  </Badge>
+                  {scans.data?.items[0] ? (
+                    <span className="text-muted-foreground">
+                      {scans.data.items[0].pageCount} {t('tours.generate.pages')} · {scans.data.items[0].elementCount}{' '}
+                      {t('tours.generate.elements')}
+                    </span>
+                  ) : null}
+                </span>
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               {tours.isLoading ? <LoadingBlock rows={3} /> : null}

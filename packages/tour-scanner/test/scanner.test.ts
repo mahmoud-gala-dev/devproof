@@ -235,3 +235,89 @@ describe('counts', () => {
     expect(result.requests.nonGet).toEqual([]);
   });
 });
+
+describe('interaction probes', () => {
+  const site = { 'https://shop.example/': { links: [] } };
+
+  it('records nothing when the job did not ask for probing', async () => {
+    const result = await scanSite({ baseUrl: 'https://shop.example/', page: fakePage(site) });
+    expect(result.pages[0]!.interactions).toEqual([]);
+  });
+
+  it('clicks the safe controls and records what each one did', async () => {
+    const clicked: string[] = [];
+    const page = fakePage(site);
+    page.probe = async (candidate) => {
+      clicked.push(candidate.selector);
+      return { outcome: 'dialog', detail: 'opened a dialog' };
+    };
+    const result = await scanSite({ baseUrl: 'https://shop.example/', page, probeInteractions: true });
+    expect(clicked).toHaveLength(1);
+    expect(result.pages[0]!.interactions[0]).toMatchObject({ name: 'Open menu', outcome: 'dialog' });
+  });
+
+  it('never clicks a destructive control', async () => {
+    const clicked: string[] = [];
+    const page = fakePage({
+      'https://shop.example/': {
+        links: [],
+        overrides: {
+          elements: [
+            {
+              tag: 'button',
+              role: null,
+              name: 'Delete account',
+              testId: null,
+              id: null,
+              ariaLabel: null,
+              cssPath: 'body > button:nth-of-type(1)',
+              text: 'Delete account',
+              type: 'button',
+              fieldName: null,
+              inDialog: false,
+              destructive: true,
+            },
+          ],
+        },
+      },
+    });
+    page.probe = async (candidate) => {
+      clicked.push(candidate.selector);
+      return { outcome: 'no-change', detail: 'nothing' };
+    };
+    const result = await scanSite({ baseUrl: 'https://shop.example/', page, probeInteractions: true });
+    expect(clicked).toEqual([]);
+    expect(result.pages[0]!.interactions).toEqual([]);
+  });
+
+  it('records a probe that threw as a fact instead of failing the scan', async () => {
+    const page = fakePage(site);
+    page.probe = async () => {
+      throw new Error('the element went away');
+    };
+    const result = await scanSite({ baseUrl: 'https://shop.example/', page, probeInteractions: true });
+    expect(result.status).toBe('PASSED');
+    expect(result.pages[0]!.interactions[0]!.detail).toContain('the element went away');
+  });
+
+  it('caps how many controls one page may click', async () => {
+    const elements = Array.from({ length: 9 }, (_, index) => ({
+      tag: 'button',
+      role: null,
+      name: `Button ${index}`,
+      testId: null,
+      id: null,
+      ariaLabel: null,
+      cssPath: `body > button:nth-of-type(${index + 1})`,
+      text: `Button ${index}`,
+      type: 'button',
+      fieldName: null,
+      inDialog: false,
+      destructive: false,
+    }));
+    const page = fakePage({ 'https://shop.example/': { links: [], overrides: { elements } } });
+    page.probe = async () => ({ outcome: 'no-change', detail: 'nothing' });
+    const result = await scanSite({ baseUrl: 'https://shop.example/', page, probeInteractions: true, maxProbes: 3 });
+    expect(result.pages[0]!.interactions).toHaveLength(3);
+  });
+});

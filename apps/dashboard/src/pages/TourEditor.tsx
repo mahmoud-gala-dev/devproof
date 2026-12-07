@@ -5,6 +5,7 @@ import { ArrowLeft, Redo2, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -46,6 +47,7 @@ const emptyStep = (position: number): TourStepInput => ({
  * dirty state and the hash that is sent on save all come from one place.
  */
 export function TourEditorPage(): JSX.Element {
+  const { t } = useI18n();
   const { tourId = '' } = useParams();
   const queryClient = useQueryClient();
   const [locale, setLocale] = useState<'en' | 'ar'>('en');
@@ -74,6 +76,15 @@ export function TourEditorPage(): JSX.Element {
 
   const [, forceRender] = useState(0);
   const rerender = () => forceRender((value) => value + 1);
+
+  const newDraft = useMutation({
+    mutationFn: () => api.post<TourDetailResponse>(`/tours/${tourId}/versions`, { notes: 'Draft opened from the version history' }),
+    onSuccess: () => {
+      setVersion((value) => value + 1);
+      void queryClient.invalidateQueries({ queryKey: ['tour-versions', tourId] });
+      void queryClient.invalidateQueries({ queryKey: ['tour', tourId] });
+    },
+  });
 
   const save = useMutation({
     mutationFn: async () => {
@@ -110,7 +121,7 @@ export function TourEditorPage(): JSX.Element {
           </Link>
           <h1 className="text-lg font-semibold">{loaded.tour.name}</h1>
           <Badge tone={state.dirty ? 'warning' : 'neutral'} data-testid="dirty-badge">
-            {state.dirty ? 'Unsaved changes' : 'Saved'}
+            {state.dirty ? t('editor.unsaved') : t('editor.saved')}
           </Badge>
           <span className="text-xs text-muted-foreground">
             v{loaded.version.versionNumber} · {loaded.version.status}
@@ -119,10 +130,10 @@ export function TourEditorPage(): JSX.Element {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => { editor.undo(); rerender(); }} disabled={!editor.canUndo()} data-testid="editor-undo">
-            <Undo2 className="me-1 h-4 w-4" /> Undo
+            <Undo2 className="me-1 h-4 w-4" /> {t('editor.undo')}
           </Button>
           <Button variant="outline" size="sm" onClick={() => { editor.redo(); rerender(); }} disabled={!editor.canRedo()} data-testid="editor-redo">
-            <Redo2 className="me-1 h-4 w-4" /> Redo
+            <Redo2 className="me-1 h-4 w-4" /> {t('editor.redo')}
           </Button>
           <Button
             variant="outline"
@@ -134,17 +145,17 @@ export function TourEditorPage(): JSX.Element {
             disabled={!state.dirty}
             data-testid="editor-discard"
           >
-            <RotateCcw className="me-1 h-4 w-4" /> Discard
+            <RotateCcw className="me-1 h-4 w-4" /> {t('editor.discard')}
           </Button>
           <Button size="sm" onClick={() => save.mutate()} disabled={!state.dirty || save.isPending} data-testid="editor-save">
-            <Save className="me-1 h-4 w-4" /> Save
+            <Save className="me-1 h-4 w-4" /> {t('editor.save')}
           </Button>
         </div>
       </div>
 
       {conflict ? (
         <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" data-testid="save-conflict">
-          {conflict} Nothing was overwritten. Reload to see the newer version, then redo your edit on top of it.
+          {t('editor.conflict', { message: conflict })}
         </p>
       ) : null}
       {saveError ? (
@@ -156,7 +167,7 @@ export function TourEditorPage(): JSX.Element {
       <div className="grid gap-4 lg:grid-cols-[320px_1fr_320px]">
         <Card>
           <CardHeader>
-            <CardTitle>Steps</CardTitle>
+            <CardTitle>{t('editor.steps')}</CardTitle>
           </CardHeader>
           <CardContent>
             <StepList
@@ -190,20 +201,28 @@ export function TourEditorPage(): JSX.Element {
 
         <Card>
           <CardHeader>
-            <CardTitle>Preview</CardTitle>
+            <CardTitle>{t('editor.preview')}</CardTitle>
           </CardHeader>
           <CardContent>
-            <PreviewPane url={null} selector={current?.selector?.primary ?? ''} screenshotUrl={null} />
+            <PreviewPane
+              url={null}
+              selector={current?.selector?.primary ?? ''}
+              screenshotUrl={null}
+              onPick={(picked) => {
+                if (!current) return;
+                editor.updateStep(current.position, { selector: { ...current.selector, primary: picked } });
+                rerender();
+              }}
+            />
             <p className="mt-2 text-xs text-muted-foreground" data-testid="preview-source-note">
-              A live preview needs a same-origin URL for this project. Until one is configured the pane stays in static
-              mode and the element picker is unavailable, so paste a selector in the inspector.
+              {t('editor.previewNote')}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>Inspector</CardTitle>
+            <CardTitle>{t('editor.inspector')}</CardTitle>
           </CardHeader>
           <CardContent>
             <StepInspector
@@ -222,7 +241,7 @@ export function TourEditorPage(): JSX.Element {
 
       <Card>
         <CardHeader>
-          <CardTitle>Version history</CardTitle>
+          <CardTitle>{t('editor.versionHistory')}</CardTitle>
         </CardHeader>
         <CardContent>
           {versions.isLoading ? (
@@ -230,11 +249,24 @@ export function TourEditorPage(): JSX.Element {
           ) : (
             <ul className="space-y-2" data-testid="version-history">
               {(versions.data?.items ?? []).map((row) => (
-                <li key={row.id} className="flex items-center justify-between rounded-md border p-2 text-sm">
+                <li key={row.id} className="flex items-center justify-between rounded-md border p-2 text-sm" data-testid={`version-row-${row.versionNumber}`}>
                   <span>
                     v{row.versionNumber} · {row.status} · <span className="font-mono text-xs">{row.contentHash.slice(0, 12)}</span>
                   </span>
-                  <span className="text-xs text-muted-foreground">{new Date(row.createdAt).toLocaleString()}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">{new Date(row.createdAt).toLocaleString()}</span>
+                    {row.status !== 'DRAFT' ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => newDraft.mutate()}
+                        disabled={newDraft.isPending}
+                        data-testid={`version-new-draft-${row.versionNumber}`}
+                      >
+                        {t('editor.newDraftFrom')}
+                      </Button>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>

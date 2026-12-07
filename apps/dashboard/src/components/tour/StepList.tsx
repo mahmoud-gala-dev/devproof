@@ -2,6 +2,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '../../lib/i18n';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 
@@ -14,6 +15,7 @@ export interface StepListItem {
 }
 
 function SortableRow({ step, selected, onSelect, onDelete }: { step: StepListItem; selected: boolean; onSelect: () => void; onDelete: () => void }) {
+  const { t } = useI18n();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.position });
   return (
     <li
@@ -25,7 +27,7 @@ function SortableRow({ step, selected, onSelect, onDelete }: { step: StepListIte
       <button
         type="button"
         className="mt-0.5 cursor-grab text-muted-foreground"
-        aria-label={`Reorder step ${step.position}`}
+        aria-label={t('editor.reorder', { position: step.position })}
         data-testid={`step-handle-${step.position}`}
         {...attributes}
         {...listeners}
@@ -34,14 +36,14 @@ function SortableRow({ step, selected, onSelect, onDelete }: { step: StepListIte
       </button>
       <button type="button" className="flex-1 text-start" onClick={onSelect} data-testid={`step-select-${step.position}`}>
         <span className="block text-sm font-medium">
-          {step.position}. {step.title || 'Untitled step'}
+          {step.position}. {step.title || t('editor.untitled')}
         </span>
         <span className="block truncate text-xs text-muted-foreground">
-          {step.route} · {step.selector || 'no selector'}
+          {step.route} · {step.selector || t('editor.noSelector')}
         </span>
       </button>
       <Badge tone={step.kind === 'ACTION' ? 'warning' : 'neutral'}>{step.kind}</Badge>
-      <Button variant="ghost" size="icon" aria-label={`Delete step ${step.position}`} data-testid={`step-delete-${step.position}`} onClick={onDelete}>
+      <Button variant="ghost" size="icon" aria-label={t('editor.deleteStep', { position: step.position })} data-testid={`step-delete-${step.position}`} onClick={onDelete}>
         <Trash2 className="h-4 w-4" />
       </Button>
     </li>
@@ -70,6 +72,7 @@ export function StepList({
   onAdd: () => void;
   canAdd: boolean;
 }): JSX.Element {
+  const { t } = useI18n();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -85,14 +88,14 @@ export function StepList({
   return (
     <div className="space-y-2" data-testid="step-list">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Steps ({steps.length})</h3>
+        <h3 className="text-sm font-medium">{t('editor.stepsCount', { count: steps.length })}</h3>
         <Button size="sm" variant="outline" onClick={onAdd} disabled={!canAdd} data-testid="step-add">
-          <Plus className="me-1 h-4 w-4" /> Add step
+          <Plus className="me-1 h-4 w-4" /> {t('editor.addStep')}
         </Button>
       </div>
       {steps.length === 0 ? (
         <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-          No steps yet. Add the first one, then pick its element in the preview.
+          {t('editor.noStepsYet')}
         </p>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>

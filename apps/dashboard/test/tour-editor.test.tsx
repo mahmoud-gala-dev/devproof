@@ -1,12 +1,18 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { TourEditor as TourEditorState } from '@devproof/tour-core/editor';
 import type { TourStepInput } from '@devproof/tour-core/player';
 import { afterEach, describe, expect, it } from 'vitest';
+import { I18nProvider } from '../src/lib/i18n';
 import { PreviewPane } from '../src/components/tour/PreviewPane';
 import { StepInspector } from '../src/components/tour/StepInspector';
 import { StepList } from '../src/components/tour/StepList';
 
 afterEach(cleanup);
+
+/** Every editor component reads its strings from the dictionaries now. */
+function render(node: JSX.Element): ReturnType<typeof rtlRender> {
+  return rtlRender(<I18nProvider>{node}</I18nProvider>);
+}
 
 const step = (position: number, title: string): TourStepInput => ({
   position,

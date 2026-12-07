@@ -36,6 +36,36 @@ export async function openScannerPage(executablePath: string, viewport: { width:
     async screenshot(path: string) {
       await page.screenshot({ path: path as `${string}.png`, fullPage: true });
     },
+    /**
+     * Click one control and say what it did. A dialog is dismissed again, and the
+     * page is put back where it was, so a probe cannot change the crawl.
+     */
+    async probe(candidate: { selector: string; name: string }) {
+      const before = page.url();
+      const sizeBefore = await page.evaluate(() => document.body.innerHTML.length);
+      let dialogSeen = false;
+      const onDialog = (dialog: { dismiss: () => Promise<void> }) => {
+        dialogSeen = true;
+        void dialog.dismiss();
+      };
+      page.on('dialog', onDialog);
+      try {
+        await page.locator(candidate.selector).first().click({ timeout: 5_000 });
+        await page.waitForTimeout(300);
+        if (dialogSeen) return { outcome: 'dialog' as const, detail: 'clicking it opened a dialog, which was dismissed' };
+        if (page.url() !== before) {
+          const moved = page.url();
+          await page.goBack({ waitUntil: 'domcontentloaded', timeout: 15_000 }).catch(() => undefined);
+          return { outcome: 'navigated' as const, detail: `clicking it navigated to ${moved}` };
+        }
+        const sizeAfter = await page.evaluate(() => document.body.innerHTML.length);
+        return sizeAfter === sizeBefore
+          ? { outcome: 'no-change' as const, detail: 'nothing visible changed' }
+          : { outcome: 'changed' as const, detail: 'the page changed without a dialog or a navigation' };
+      } finally {
+        page.off('dialog', onDialog);
+      }
+    },
     requestLog() {
       return { total: methods.length, nonGet: methods.filter((method) => method !== 'GET') };
     },
