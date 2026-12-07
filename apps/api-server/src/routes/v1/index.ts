@@ -9,6 +9,7 @@ import { overviewRoutes } from './overview.js';
 import { settingsRoutes } from './settings.js';
 import { notificationRoutes } from './notifications.js';
 import { metaRoutes } from './meta.js';
+import { agentRoutes } from './agents.js';
 
 export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(authRoutes);
@@ -21,4 +22,5 @@ export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(settingsRoutes);
   await app.register(notificationRoutes);
   await app.register(metaRoutes);
+  await app.register(agentRoutes);
 }

@@ -43,7 +43,7 @@ const sections: Array<{ titleKey: string; items: NavItem[] }> = [
       { to: '/analyzer', labelKey: 'nav.analyzer', icon: Boxes, part2: true },
       { to: '/qa', labelKey: 'nav.qa', icon: FlaskConical, part2: true },
       { to: '/demo-studio', labelKey: 'nav.demoStudio', icon: Video, part2: true },
-      { to: '/agents', labelKey: 'nav.agents', icon: MonitorSmartphone, part2: true },
+      { to: '/agents', labelKey: 'nav.agents', icon: MonitorSmartphone },
     ],
   },
   {
@@ -143,7 +143,7 @@ export function Sidebar(): JSX.Element {
         </nav>
 
         <div className="border-t border-border/70 px-4 py-3 text-[10px] text-muted-foreground">
-          <p>Phase 01 / 02 · Part 1 of 2</p>
+          <p>Phase 01-03 · Part 1 of 2</p>
         </div>
       </aside>
     </>

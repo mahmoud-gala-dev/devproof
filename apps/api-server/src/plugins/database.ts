@@ -2,6 +2,7 @@ import type { AppInstance } from '../types.js';
 import { createDatabase, runMigrations, type DatabaseHandle } from '@devproof/database';
 import { SessionService, UserService } from '@devproof/authentication';
 import { JobService } from '@devproof/job-engine';
+import { AgentService } from '@devproof/agent-control';
 import { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
 import { LocalFsStore, type ArtifactStore } from '@devproof/storage';
 
@@ -22,6 +23,7 @@ export async function connectDatabase(
     versions: new VersionService(db),
     jobs: new JobService(db),
     activity: new ActivityService(db),
+    agents: new AgentService(db),
   });
   const store: ArtifactStore = new LocalFsStore(app.env.ARTIFACT_ROOT);
   app.decorate('artifacts', store);

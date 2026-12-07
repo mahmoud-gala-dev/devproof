@@ -4,6 +4,7 @@ import { InlineSpinner } from './components/ui/states';
 import { useSession } from './hooks/useAuth';
 import { useI18n } from './lib/i18n';
 import { ActivityPage } from './pages/ActivityPage';
+import { AgentsPage } from './pages/Agents';
 import { ClientDetailPage } from './pages/ClientDetail';
 import { ClientsPage } from './pages/Clients';
 import { LoginPage } from './pages/Login';
@@ -49,7 +50,7 @@ export function App(): JSX.Element {
         <Route path="/analyzer" element={<Part2ModulePage title={t('nav.analyzer')} />} />
         <Route path="/qa" element={<Part2ModulePage title={t('nav.qa')} />} />
         <Route path="/demo-studio" element={<Part2ModulePage title={t('nav.demoStudio')} />} />
-        <Route path="/agents" element={<Part2ModulePage title={t('nav.agents')} />} />
+        <Route path="/agents" element={<AgentsPage />} />
         <Route path="/documentation" element={<Part2ModulePage title={t('nav.documentation')} />} />
         <Route path="/reports" element={<Part2ModulePage title={t('nav.reports')} />} />
         <Route path="/ai" element={<Part2ModulePage title={t('nav.ai')} />} />

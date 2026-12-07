@@ -2,6 +2,7 @@ import type { AuthContext, SessionService, UserService } from '@devproof/authent
 import type { Database } from '@devproof/database';
 import type { JobService } from '@devproof/job-engine';
 import type { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
+import type { AgentService } from '@devproof/agent-control';
 import type { ArtifactStore } from '@devproof/storage';
 import type { Env } from './env.js';
 
@@ -13,6 +14,7 @@ export interface Services {
   versions: VersionService;
   jobs: JobService;
   activity: ActivityService;
+  agents: AgentService;
 }
 
 declare module 'fastify' {

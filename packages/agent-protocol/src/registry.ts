@@ -1,0 +1,161 @@
+import { z, type ZodTypeAny } from 'zod';
+import { JOB_TYPES, type JobType } from '@devproof/shared-types';
+import type { ClaimedJob } from './schemas.js';
+
+export interface JobOperationSpec {
+  type: JobType;
+  description: string;
+  /** Read-only operations never modify the project. */
+  readOnly: boolean;
+  /** Destructive operations need an explicit human approval before the agent runs them. */
+  destructive: boolean;
+  payload: ZodTypeAny;
+}
+
+const analysisPayload = z
+  .object({
+    projectId: z.string().uuid(),
+    folderPath: z.string().min(1),
+    maxDepth: z.number().int().min(1).max(8).default(4),
+    includeHidden: z.boolean().default(false),
+  })
+  .strict();
+
+const testPayload = z
+  .object({
+    projectId: z.string().uuid(),
+    folderPath: z.string().min(1),
+    suite: z.enum(['unit', 'integration', 'e2e', 'responsive']),
+    command: z.enum(['vitest', 'playwright']),
+    routes: z.array(z.string()).max(200).default([]),
+    viewports: z.array(z.number().int().min(240).max(4096)).max(10).default([]),
+    timeoutSeconds: z.number().int().min(10).max(3600).default(600),
+  })
+  .strict();
+
+const capturePayload = z
+  .object({
+    projectId: z.string().uuid(),
+    folderPath: z.string().min(1),
+    baseUrl: z.string().url(),
+    scenario: z.string().min(1).max(120).default('default'),
+    viewport: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).strict(),
+    fullPage: z.boolean().default(true),
+    selector: z.string().max(400).nullable().default(null),
+  })
+  .strict();
+
+const recordingPayload = capturePayload
+  .extend({
+    maxDurationSeconds: z.number().int().min(5).max(600).default(60),
+  })
+  .strict();
+
+/**
+ * The complete set of operations an agent is allowed to execute. There is no
+ * "run this command" entry and there never will be: payloads are strict objects,
+ * so an unknown field (a shell command smuggled into a job) fails validation.
+ */
+export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
+  PROJECT_ANALYSIS: {
+    type: 'PROJECT_ANALYSIS',
+    description: 'Static, read-only analysis of an authorized project folder',
+    readOnly: true,
+    destructive: false,
+    payload: analysisPayload,
+  },
+  UNIT_TEST: {
+    type: 'UNIT_TEST',
+    description: 'Run the project unit test suite with Vitest',
+    readOnly: false,
+    destructive: false,
+    payload: testPayload,
+  },
+  INTEGRATION_TEST: {
+    type: 'INTEGRATION_TEST',
+    description: 'Run project integration tests in an isolated environment',
+    readOnly: false,
+    destructive: false,
+    payload: testPayload,
+  },
+  E2E_TEST: {
+    type: 'E2E_TEST',
+    description: 'Run Playwright end-to-end tests against a browser',
+    readOnly: false,
+    destructive: false,
+    payload: testPayload,
+  },
+  RESPONSIVE_TEST: {
+    type: 'RESPONSIVE_TEST',
+    description: 'Run Playwright responsive checks across viewports',
+    readOnly: false,
+    destructive: false,
+    payload: testPayload,
+  },
+  SCREENSHOT_CAPTURE: {
+    type: 'SCREENSHOT_CAPTURE',
+    description: 'Capture full-page or element screenshots of a running app',
+    readOnly: false,
+    destructive: false,
+    payload: capturePayload,
+  },
+  VIDEO_RECORDING: {
+    type: 'VIDEO_RECORDING',
+    description: 'Record a browser session for a demo scenario',
+    readOnly: false,
+    destructive: false,
+    payload: recordingPayload,
+  },
+};
+
+export function isJobType(value: string): value is JobType {
+  return (JOB_TYPES as readonly string[]).includes(value);
+}
+
+export function getJobOperation(type: string): JobOperationSpec {
+  if (!isJobType(type)) throw new Error(`unknown job type: ${type}`);
+  return JOB_OPERATIONS[type];
+}
+
+export interface ExecutionDecision {
+  run: boolean;
+  outcome?: 'BLOCKED';
+  errorCode?: string;
+  reason?: string;
+}
+
+/**
+ * Decide whether the agent may execute a job. Blocking is the default: a job
+ * without a registered handler, a payload that fails validation, or a destructive
+ * job without approval is reported BLOCKED, never silently skipped and never passed.
+ */
+export function decideExecution(
+  job: { type: JobType; payload: Record<string, unknown> },
+  options: { approved: boolean; hasHandler: boolean },
+): ExecutionDecision {
+  if (!isJobType(job.type)) {
+    return { run: false, outcome: 'BLOCKED', errorCode: 'UNKNOWN_JOB_TYPE', reason: `unknown job type ${job.type}` };
+  }
+  const spec = JOB_OPERATIONS[job.type];
+  if (!options.hasHandler) {
+    return {
+      run: false,
+      outcome: 'BLOCKED',
+      errorCode: 'NO_HANDLER',
+      reason: `this agent version has no handler for ${job.type}`,
+    };
+  }
+  const parsed = spec.payload.safeParse(job.payload);
+  if (!parsed.success) {
+    return {
+      run: false,
+      outcome: 'BLOCKED',
+      errorCode: 'INVALID_PAYLOAD',
+      reason: `payload rejected: ${parsed.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`).join('; ')}`,
+    };
+  }
+  if (spec.destructive && !options.approved) {
+    return { run: false, outcome: 'BLOCKED', errorCode: 'APPROVAL_REQUIRED', reason: 'destructive operation needs approval' };
+  }
+  return { run: true };
+}

@@ -17,6 +17,7 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   RATE_LIMIT_MAX: z.coerce.number().int().min(10).max(100_000).default(600),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(3).max(1000).default(10),
+  PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -20,6 +20,12 @@ importers:
 
   apps/api-server:
     dependencies:
+      '@devproof/agent-control':
+        specifier: workspace:*
+        version: link:../../packages/agent-control
+      '@devproof/agent-protocol':
+        specifier: workspace:*
+        version: link:../../packages/agent-protocol
       '@devproof/authentication':
         specifier: workspace:*
         version: link:../../packages/authentication
@@ -163,6 +169,55 @@ importers:
       vite:
         specifier: ^5.4.11
         version: 5.4.21(@types/node@22.20.7)
+
+  apps/local-agent:
+    dependencies:
+      '@devproof/agent-protocol':
+        specifier: workspace:*
+        version: link:../../packages/agent-protocol
+      '@devproof/security':
+        specifier: workspace:*
+        version: link:../../packages/security
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
+    devDependencies:
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+
+  packages/agent-control:
+    dependencies:
+      '@devproof/agent-protocol':
+        specifier: workspace:*
+        version: link:../agent-protocol
+      '@devproof/database':
+        specifier: workspace:*
+        version: link:../database
+      '@devproof/job-engine':
+        specifier: workspace:*
+        version: link:../job-engine
+      '@devproof/security':
+        specifier: workspace:*
+        version: link:../security
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
+
+  packages/agent-protocol:
+    dependencies:
+      '@devproof/security':
+        specifier: workspace:*
+        version: link:../security
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
 
   packages/authentication:
     dependencies:

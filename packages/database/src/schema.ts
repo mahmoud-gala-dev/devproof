@@ -275,6 +275,27 @@ export const agentPairings = pgTable(
 
 /* --------------------------------------------------------------------- jobs */
 
+export const agentFolders = pgTable(
+  'agent_folders',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    label: text('label'),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('agent_folders_agent_path_key').on(t.agentId, t.path),
+    index('agent_folders_org_idx').on(t.organizationId),
+  ],
+);
+
 export const jobs = pgTable(
   'jobs',
   {
