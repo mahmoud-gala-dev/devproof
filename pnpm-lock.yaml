@@ -80,6 +80,9 @@ importers:
       '@devproof/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@devproof/tour-generator':
+        specifier: workspace:*
+        version: link:../../packages/tour-generator
       '@devproof/tour-manager':
         specifier: workspace:*
         version: link:../../packages/tour-manager
@@ -552,6 +555,21 @@ importers:
       '@devproof/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+
+  packages/tour-generator:
+    dependencies:
+      '@devproof/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      '@devproof/tour-core':
+        specifier: workspace:*
+        version: link:../tour-core
+      '@devproof/tour-scanner':
+        specifier: workspace:*
+        version: link:../tour-scanner
 
   packages/tour-manager:
     dependencies:

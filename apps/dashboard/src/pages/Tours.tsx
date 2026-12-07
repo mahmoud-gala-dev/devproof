@@ -9,6 +9,7 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui/states';
+import { GenerateCard, type GenerationOutcome, type GenerationPreviewData } from '../components/tour/GenerateCard';
 
 interface ProjectRow {
   id: string;
@@ -74,6 +75,9 @@ export function ToursPage(): JSX.Element {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]>('CUSTOMER');
   const [defaultLocale, setDefaultLocale] = useState<'en' | 'ar'>(locale === 'ar' ? 'ar' : 'en');
+  const [genKind, setGenKind] = useState('');
+  const [genLocale, setGenLocale] = useState<'en' | 'ar'>('en');
+  const [genOutcome, setGenOutcome] = useState<GenerationOutcome | null>(null);
 
   const projects = useQuery<Paginated<ProjectRow>>({
     queryKey: ['projects', 'tours'],
@@ -98,6 +102,34 @@ export function ToursPage(): JSX.Element {
     queryKey: ['tour', tourId],
     queryFn: () => api.get<TourDetailResponse>(`/tours/${tourId}`),
     enabled: Boolean(tourId),
+  });
+
+  const effectiveKind = genKind || detail.data?.tour.kind || 'CUSTOMER';
+
+  const preview = useQuery<GenerationPreviewData>({
+    queryKey: ['tour-generation-preview', projectId, effectiveKind, genLocale],
+    queryFn: () =>
+      api.get<GenerationPreviewData>(
+        `/projects/${projectId}/tours/generation-preview?kind=${effectiveKind}&locale=${genLocale}`,
+      ),
+    enabled: Boolean(projectId),
+  });
+
+  const generate = useMutation({
+    mutationFn: async (): Promise<GenerationOutcome> => {
+      const run = await api.post<{ job: { status: string }; cloudRun: GenerationOutcome }>(
+        `/projects/${projectId}/tours/${tourId}/generate`,
+        { kind: effectiveKind, locale: genLocale },
+      );
+      return run.cloudRun;
+    },
+    onSuccess: (created) => {
+      setGenOutcome(created);
+      void queryClient.invalidateQueries({ queryKey: ['tour', tourId] });
+      void queryClient.invalidateQueries({ queryKey: ['tours', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['tour-generation-preview', projectId] });
+    },
+    onError: (error: Error) => setGenOutcome({ status: 'FAILED', summary: error.message }),
   });
 
   const createVersion = useMutation({
@@ -255,6 +287,22 @@ export function ToursPage(): JSX.Element {
             </CardContent>
           </Card>
         </div>
+      ) : null}
+
+      {projectId ? (
+        <GenerateCard
+          kinds={KINDS}
+          kind={effectiveKind}
+          locale={genLocale}
+          preview={preview.data}
+          loading={preview.isLoading}
+          generating={generate.isPending}
+          outcome={genOutcome}
+          onKind={setGenKind}
+          onLocale={setGenLocale}
+          onGenerate={() => generate.mutate()}
+          t={t}
+        />
       ) : null}
 
       {tourId && detail.data ? (

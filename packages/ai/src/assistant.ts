@@ -26,6 +26,7 @@ const INSTRUCTIONS: Record<AiOperation, string> = {
   GENERATE_PRESENTATION: 'Prepare a presentation outline for this delivery: one line per slide, in delivery order.',
   SUGGEST_IMPROVEMENTS: 'Suggest concrete improvements, ordered by value, based only on the evidence provided.',
   RELEASE_SUMMARY: 'Write release notes: what changed, what was tested, what is known to be unfinished.',
+  GENERATE_TOUR: 'Write a product tour from the scan evidence: one step per screen or control, copying the selector exactly as given.',
 };
 
 export class AiAssistant {

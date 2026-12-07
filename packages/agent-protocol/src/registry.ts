@@ -69,6 +69,22 @@ const tourScanPayload = z
   })
   .strict();
 
+/**
+ * A generation job reads the recorded scan and writes a new draft version. The
+ * kind and locale are the only choices; the evidence and the selector filter are
+ * the server's job, so nothing here can widen what the model may invent.
+ */
+export const tourGeneratePayload = z
+  .object({
+    projectId: z.string().uuid().optional(),
+    tourId: z.string().uuid(),
+    kind: z.enum(['EXECUTIVE', 'ADMIN', 'TRAINING', 'CUSTOMER', 'TECHNICAL', 'SALES']).optional(),
+    locale: z.enum(['en', 'ar']).optional(),
+    provider: z.enum(['openai', 'gemini']).optional(),
+    scanRunId: z.string().uuid().optional(),
+  })
+  .strict();
+
 const capturePayload = z
   .object({
     projectId: z.string().uuid().optional(),
@@ -171,6 +187,14 @@ export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
     readOnly: true,
     destructive: false,
     payload: tourScanPayload,
+  },
+  TOUR_GENERATE: {
+    type: 'TOUR_GENERATE',
+    description: 'Draft a tour version from the recorded scan, server-side, and write it as a new DRAFT',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: tourGeneratePayload,
   },
   DOCUMENTATION_GENERATION: {
     type: 'DOCUMENTATION_GENERATION',

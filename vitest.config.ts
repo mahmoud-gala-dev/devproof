@@ -46,6 +46,7 @@ export default defineConfig({
       '@devproof/tour-manager': pkg('tour-manager'),
       '@devproof/tour-player': pkg('tour-player'),
       '@devproof/tour-scanner': pkg('tour-scanner'),
+      '@devproof/tour-generator': pkg('tour-generator'),
     },
   },
 });

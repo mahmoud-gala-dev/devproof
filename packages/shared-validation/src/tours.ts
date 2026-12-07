@@ -93,6 +93,27 @@ export const replaceTourStepsSchema = z
   })
   .strict();
 
+/**
+ * Asking for a generated draft. Only the framing is a choice; the evidence and the
+ * selector filter belong to the server, so this body cannot widen them.
+ */
+export const generateTourSchema = z
+  .object({
+    kind: z.enum(TOUR_KINDS).optional(),
+    locale: z.enum(TOUR_LOCALES).optional(),
+    provider: z.enum(['openai', 'gemini']).optional(),
+    scanRunId: uuidSchema.optional(),
+  })
+  .strict();
+
+export const generationPreviewSchema = z
+  .object({
+    kind: z.enum(TOUR_KINDS).optional(),
+    locale: z.enum(TOUR_LOCALES).optional(),
+    scanRunId: uuidSchema.optional(),
+  })
+  .strict();
+
 export type CreateTourInput = z.infer<typeof createTourSchema>;
 export type UpdateTourInput = z.infer<typeof updateTourSchema>;
 export type TourStepBody = z.infer<typeof tourStepSchema>;

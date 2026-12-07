@@ -27,6 +27,7 @@ export const AI_OPERATIONS = [
   'GENERATE_PRESENTATION',
   'SUGGEST_IMPROVEMENTS',
   'RELEASE_SUMMARY',
+  'GENERATE_TOUR',
 ] as const;
 export type AiOperation = (typeof AI_OPERATIONS)[number];
 

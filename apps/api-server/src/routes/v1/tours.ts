@@ -3,11 +3,15 @@ import type { AppInstance } from '../../types.js';
 import {
   createTourSchema,
   createTourVersionSchema,
+  generateTourSchema,
+  generationPreviewSchema,
   idParamSchema,
   recordScanRunSchema,
   replaceTourStepsSchema,
   updateTourSchema,
 } from '@devproof/shared-validation';
+import { createCloudJobRunner } from '../../workflows/cloud-jobs.js';
+import { previewGeneration } from '../../workflows/tour-jobs.js';
 import { TourValidationError } from '@devproof/tour-manager';
 import { requireCapability } from '../../plugins/auth.js';
 import { badRequest } from '../../errors.js';
@@ -26,6 +30,7 @@ async function withIssues<T>(run: () => Promise<T>): Promise<T> {
 }
 
 export async function tourRoutes(app: AppInstance): Promise<void> {
+  const cloudJobs = createCloudJobRunner(app);
   app.get(
     '/projects/:projectId/tours',
     {
@@ -100,6 +105,80 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
         userAgent: request.headers['user-agent'] ?? null,
       });
       return reply.status(201).send(created);
+    },
+  );
+
+  /**
+   * What a generation would send and what it would cost, before anything is spent.
+   * Reads the recorded scan only: no provider call happens here.
+   */
+  app.get(
+    '/projects/:projectId/tours/generation-preview',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'Preview the reduced scan and the estimated cost of a generated draft', params: projectParams, querystring: generationPreviewSchema },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const query = request.query as z.infer<typeof generationPreviewSchema>;
+      return previewGeneration(app, auth.organizationId, projectId, {
+        kind: query.kind,
+        locale: query.locale,
+        scanRunId: query.scanRunId,
+      });
+    },
+  );
+
+  /**
+   * Generate a draft version. The job is queued and run server-side; the route
+   * returns the job with whatever the run concluded, including BLOCKED.
+   */
+  app.post(
+    '/projects/:projectId/tours/:tourId/generate',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: {
+        tags: ['tours'],
+        summary: 'Generate a new DRAFT version from the recorded scan',
+        params: projectParams.extend({ tourId: z.string().uuid() }),
+        body: generateTourSchema,
+      },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId, tourId } = request.params as z.infer<typeof projectParams> & { tourId: string };
+      const body = request.body as z.infer<typeof generateTourSchema>;
+      const detail = await app.services.tours.get(auth.organizationId, tourId);
+      if (detail.tour.projectId !== projectId) throw badRequest('That tour belongs to another project.');
+
+      const queued = await app.services.jobs.enqueue({
+        organizationId: auth.organizationId,
+        projectId,
+        versionId: null,
+        type: 'TOUR_GENERATE',
+        payload: {
+          tourId,
+          ...(body.kind ? { kind: body.kind } : {}),
+          ...(body.locale ? { locale: body.locale } : {}),
+          ...(body.provider ? { provider: body.provider } : {}),
+          ...(body.scanRunId ? { scanRunId: body.scanRunId } : {}),
+        },
+        priority: 5,
+        idempotencyKey: null,
+        createdBy: auth.userId,
+        executionEnvironment: 'CLOUD',
+      });
+
+      const cloudRun = await cloudJobs.execute({
+        id: queued.job.id,
+        organizationId: auth.organizationId,
+        projectId,
+        type: queued.job.type,
+        payload: (queued.job.payload ?? {}) as Record<string, unknown>,
+      });
+
+      return reply.status(202).send({ job: { ...queued.job, status: cloudRun.status }, cloudRun });
     },
   );
 
