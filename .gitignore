@@ -3,6 +3,8 @@ dist/
 .env
 .env.*
 !.env.example
+!deploy/.env.example
+!deploy/.env.production.example
 data/
 .tmp/
 coverage/
