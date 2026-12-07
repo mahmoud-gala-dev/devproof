@@ -38,6 +38,7 @@ export const JOB_TYPES = [
   'SCREENSHOT_CAPTURE',
   'TOUR_SCAN',
   'TOUR_GENERATE',
+  'TOUR_NARRATE',
   'VIDEO_RECORDING',
   // Server-executed job types. Agents never receive these: they run inside the API.
   'DOCUMENTATION_GENERATION',
@@ -54,6 +55,7 @@ export const CLOUD_JOB_TYPES = [
   'REPORT_GENERATION',
   'AI_ANALYSIS',
   'TOUR_GENERATE',
+  'TOUR_NARRATE',
   'ARTIFACT_SYNC',
   'PORTAL_PUBLICATION',
   'NOTIFICATION_DELIVERY',

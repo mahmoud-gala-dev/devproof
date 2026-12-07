@@ -4,6 +4,7 @@ import { isCloudJobType, type CloudJobType } from '@devproof/shared-types';
 import type { AppInstance } from '../types.js';
 import { createDeliveryHandlers } from './delivery-handlers.js';
 import { runTourGeneration } from './tour-jobs.js';
+import { runTourNarration } from './narration-jobs.js';
 
 export interface CloudJob {
   id: string;
@@ -40,6 +41,10 @@ export function createCloudJobRunner(app: AppInstance) {
   > = {
     async TOUR_GENERATE(job) {
       const outcome = await runTourGeneration(app, job);
+      return { summary: outcome.summary, result: outcome.result, ...(outcome.status === 'BLOCKED' ? { status: 'BLOCKED' as const } : {}) };
+    },
+    async TOUR_NARRATE(job) {
+      const outcome = await runTourNarration(app, job);
       return { summary: outcome.summary, result: outcome.result, ...(outcome.status === 'BLOCKED' ? { status: 'BLOCKED' as const } : {}) };
     },
     async DOCUMENTATION_GENERATION(job) {

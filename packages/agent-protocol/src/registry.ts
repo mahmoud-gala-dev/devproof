@@ -85,6 +85,23 @@ export const tourGeneratePayload = z
   })
   .strict();
 
+/**
+ * Narration for one tour version. The locales and the voice are choices; the
+ * script text is read from the steps, never sent in by the caller.
+ */
+export const tourNarratePayload = z
+  .object({
+    projectId: z.string().uuid().optional(),
+    tourId: z.string().uuid(),
+    versionId: z.string().uuid().optional(),
+    locales: z.array(z.enum(['en', 'ar'])).min(1).max(2).default(['en']),
+    voice: z.string().min(1).max(60).default('alloy'),
+    speed: z.number().min(0.25).max(4).default(1),
+    model: z.string().min(1).max(60).default('tts-1'),
+    stepIds: z.array(z.string().uuid()).max(200).optional(),
+  })
+  .strict();
+
 const capturePayload = z
   .object({
     projectId: z.string().uuid().optional(),
@@ -195,6 +212,14 @@ export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
     destructive: false,
     cloud: true,
     payload: tourGeneratePayload,
+  },
+  TOUR_NARRATE: {
+    type: 'TOUR_NARRATE',
+    description: 'Speak each step script in the chosen locales and store the audio, server-side',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: tourNarratePayload,
   },
   DOCUMENTATION_GENERATION: {
     type: 'DOCUMENTATION_GENERATION',

@@ -106,6 +106,21 @@ export const generateTourSchema = z
   })
   .strict();
 
+/**
+ * Asking for narration. The text is never sent: the server reads the step scripts,
+ * so a caller cannot make the provider say something the tour does not contain.
+ */
+export const narrateTourSchema = z
+  .object({
+    versionId: uuidSchema.optional(),
+    locales: z.array(z.enum(TOUR_LOCALES)).min(1).max(2).default(['en']),
+    voice: z.string().trim().min(1).max(60).default('alloy'),
+    speed: z.number().min(0.25).max(4).default(1),
+    model: z.string().trim().min(1).max(60).default('tts-1'),
+    stepIds: z.array(uuidSchema).max(200).optional(),
+  })
+  .strict();
+
 export const generationPreviewSchema = z
   .object({
     kind: z.enum(TOUR_KINDS).optional(),

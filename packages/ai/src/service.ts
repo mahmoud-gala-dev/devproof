@@ -5,6 +5,7 @@ import { AiAssistant, type AssistantAnswer } from './assistant.js';
 import { decryptSecret, encryptSecret, MissingEncryptionKeyError } from './crypto.js';
 import { priceFor } from './pricing.js';
 import { redactSecrets } from './redact.js';
+import { synthesizeSpeech, type SpeechInput, type SpeechResult } from './narration.js';
 import { DEFAULT_GEMINI_BASE_URL, DEFAULT_OPENAI_BASE_URL } from './providers.js';
 import { AiError, type AiOperation, type AiOutcome, type AiProviderName, type FetchLike, type ProviderConfig } from './types.js';
 
@@ -182,6 +183,22 @@ export class AiService {
       })
       .returning({ id: aiUsage.id });
     return { ...answer, usageId: row!.id };
+  }
+
+  /**
+   * Speech, billed by characters rather than tokens, so no ai_usage row is
+   * written: a zero-token row would be a lie about what was spent.
+   */
+  async speech(
+    organizationId: string,
+    input: SpeechInput,
+    options: { provider?: AiProviderName; model?: string } = {},
+  ): Promise<SpeechResult> {
+    const provider = options.provider ?? (await this.activeProvider(organizationId));
+    if (!provider) throw new AiError('NOT_CONFIGURED', 'AI is switched off or not configured. Everything else keeps working.');
+    const config = await this.config(organizationId, provider);
+    if (!config) throw new AiError('NOT_CONFIGURED', 'AI is switched off or has no key. Everything else keeps working.');
+    return synthesizeSpeech({ ...config, model: options.model ?? config.model }, input, { fetch: this.fetchImpl });
   }
 
   async usage(organizationId: string) {

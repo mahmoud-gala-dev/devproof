@@ -71,6 +71,8 @@ export interface FetchResponseLike {
   ok: boolean;
   status: number;
   text(): Promise<string>;
+  /** Present on a real fetch response; speech needs the bytes, not the text. */
+  arrayBuffer?(): Promise<ArrayBuffer>;
 }
 
 export type FetchLike = (

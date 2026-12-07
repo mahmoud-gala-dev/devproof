@@ -58,7 +58,7 @@ export class StorageNotConfiguredError extends Error {
 /** Upload policy shared by every driver so the rules cannot drift between them. */
 export const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
 
-export const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'text/', 'application/pdf', 'application/json', 'application/zip'];
+export const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/', 'text/', 'application/pdf', 'application/json', 'application/zip'];
 
 export function assertUploadAllowed(input: { mimeType: string; byteSize: number }, maxBytes = DEFAULT_MAX_BYTES): void {
   if (input.byteSize <= 0) throw new StorageRejectedError('Artifact is empty');

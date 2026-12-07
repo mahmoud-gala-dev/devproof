@@ -31,6 +31,7 @@
     "@devproof/shared-validation": "workspace:*",
     "@devproof/storage": "workspace:*",
     "@devproof/sync": "workspace:*",
+    "@devproof/tour-core": "workspace:*",
     "@devproof/tour-generator": "workspace:*",
     "@devproof/tour-manager": "workspace:*",
     "@devproof/workflows": "workspace:*",

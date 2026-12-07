@@ -5,6 +5,7 @@ import {
   createTourVersionSchema,
   generateTourSchema,
   generationPreviewSchema,
+  narrateTourSchema,
   idParamSchema,
   recordScanRunSchema,
   replaceTourStepsSchema,
@@ -178,6 +179,67 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
         payload: (queued.job.payload ?? {}) as Record<string, unknown>,
       });
 
+      return reply.status(202).send({ job: { ...queued.job, status: cloudRun.status }, cloudRun });
+    },
+  );
+
+  /** What narration exists for this version, and whether it still matches the script. */
+  app.get(
+    '/tour-versions/:versionId/narrations',
+    { preHandler: requireCapability('tours:read'), schema: { tags: ['tours'], summary: 'Narration per step and locale, with a stale flag', params: versionParams } },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return app.services.tours.narrations(auth.organizationId, versionId);
+    },
+  );
+
+  /** Speak the step scripts. Server-side job; BLOCKED when there is no key. */
+  app.post(
+    '/projects/:projectId/tours/:tourId/narrate',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: {
+        tags: ['tours'],
+        summary: 'Generate narration audio for the step scripts',
+        params: projectParams.extend({ tourId: z.string().uuid() }),
+        body: narrateTourSchema,
+      },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId, tourId } = request.params as z.infer<typeof projectParams> & { tourId: string };
+      const body = request.body as z.infer<typeof narrateTourSchema>;
+      const detail = await app.services.tours.get(auth.organizationId, tourId);
+      if (detail.tour.projectId !== projectId) throw badRequest('That tour belongs to another project.');
+
+      const queued = await app.services.jobs.enqueue({
+        organizationId: auth.organizationId,
+        projectId,
+        versionId: null,
+        type: 'TOUR_NARRATE',
+        payload: {
+          tourId,
+          ...(body.versionId ? { versionId: body.versionId } : {}),
+          locales: body.locales,
+          voice: body.voice,
+          speed: body.speed,
+          model: body.model,
+          ...(body.stepIds ? { stepIds: body.stepIds } : {}),
+        },
+        priority: 5,
+        idempotencyKey: null,
+        createdBy: auth.userId,
+        executionEnvironment: 'CLOUD',
+      });
+
+      const cloudRun = await cloudJobs.execute({
+        id: queued.job.id,
+        organizationId: auth.organizationId,
+        projectId,
+        type: queued.job.type,
+        payload: (queued.job.payload ?? {}) as Record<string, unknown>,
+      });
       return reply.status(202).send({ job: { ...queued.job, status: cloudRun.status }, cloudRun });
     },
   );

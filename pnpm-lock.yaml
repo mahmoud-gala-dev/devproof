@@ -80,6 +80,9 @@ importers:
       '@devproof/sync':
         specifier: workspace:*
         version: link:../../packages/sync
+      '@devproof/tour-core':
+        specifier: workspace:*
+        version: link:../../packages/tour-core
       '@devproof/tour-generator':
         specifier: workspace:*
         version: link:../../packages/tour-generator
