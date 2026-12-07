@@ -573,6 +573,20 @@ export class TourService {
   }
 
 
+
+  /** Every version of a tour, newest first, for the editor's history panel. */
+  async listVersions(organizationId: string, tourId: string): Promise<{ items: TourVersionView[] }> {
+    await this.assertTour(organizationId, tourId);
+    const rows = await this.db
+      .select()
+      .from(tourVersions)
+      .where(eq(tourVersions.tourId, tourId))
+      .orderBy(desc(tourVersions.versionNumber));
+    const items: TourVersionView[] = [];
+    for (const row of rows) items.push(await this.versionView(row));
+    return { items };
+  }
+
   /**
    * What the local agent found. A scan that reports PASSED without a single page
    * is refused: an empty crawl is a blocked crawl, and storing it as success

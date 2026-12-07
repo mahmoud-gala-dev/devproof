@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TourEditor, contentHash, type TourStepInput } from '../src/index.js';
+import { TourEditor, type TourStepInput } from '../src/index.js';
 
 const step = (position: number, title: string, extra: Partial<TourStepInput> = {}): TourStepInput => ({
   position,
@@ -18,7 +18,7 @@ describe('the editor', () => {
     const steps = three();
     const editor = new TourEditor({ steps, branches: [] });
     expect(editor.current().dirty).toBe(false);
-    expect(editor.current().hash).toBe(contentHash({ steps, branches: [] }));
+    expect(editor.current().signature).toContain('"One"');
     expect(editor.canUndo()).toBe(false);
   });
 
@@ -74,14 +74,13 @@ describe('the editor', () => {
     expect(undone).toBe(50);
   });
 
-  it('sends the hash it loaded, not the hash of the draft', () => {
-    const steps = three();
-    const loadedHash = contentHash({ steps, branches: [] });
-    const editor = new TourEditor({ steps, branches: [] }, loadedHash);
+  it('sends the hash it loaded, not a hash of the draft', () => {
+    const loadedHash = 'a'.repeat(64);
+    const editor = new TourEditor({ steps: three(), branches: [] }, loadedHash);
     editor.updateStep(1, { title: { en: 'Changed' } });
     const payload = editor.payload();
     expect(payload.expectedContentHash).toBe(loadedHash);
-    expect(payload.expectedContentHash).not.toBe(editor.current().hash);
+    expect(editor.current().signature).toContain('Changed');
   });
 
   it('discards the draft and goes back to the server state', () => {

@@ -137,6 +137,16 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
   );
 
   app.get(
+    '/tours/:id/versions',
+    { preHandler: requireCapability('tours:read'), schema: { tags: ['tours'], summary: 'Every version of a tour', params: idParamSchema } },
+    async (request) => {
+      const auth = request.auth!;
+      const { id } = request.params as z.infer<typeof idParamSchema>;
+      return app.services.tours.listVersions(auth.organizationId, id);
+    },
+  );
+
+  app.get(
     '/tour-versions/:versionId',
     {
       preHandler: requireCapability('tours:read'),

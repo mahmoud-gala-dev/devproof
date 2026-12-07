@@ -14,6 +14,7 @@ import { SynchronizationPage } from './pages/Synchronization';
 import { ClientPortalsPage } from './pages/ClientPortals';
 import { AiAssistantPage } from './pages/AiAssistant';
 import { DemoStudioPage } from './pages/DemoStudio';
+import { TourEditorPage } from './pages/TourEditor';
 import { ToursPage } from './pages/Tours';
 import { ClientDetailPage } from './pages/ClientDetail';
 import { ClientsPage } from './pages/Clients';
@@ -61,6 +62,7 @@ export function App(): JSX.Element {
         <Route path="/qa" element={<QaPage />} />
         <Route path="/demo-studio" element={<DemoStudioPage />} />
         <Route path="/tours" element={<ToursPage />} />
+        <Route path="/tours/:tourId" element={<TourEditorPage />} />
         <Route path="/agents" element={<AgentsPage />} />
         <Route path="/documentation" element={<DocumentationPage />} />
         <Route path="/reports" element={<ReportsPage />} />

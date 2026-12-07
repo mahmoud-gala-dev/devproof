@@ -1,4 +1,3 @@
-import { contentHash } from './canonical.js';
 import type { TourBranchInput, TourStepInput } from './types.js';
 
 /**
@@ -11,8 +10,8 @@ export interface EditorState {
   branches: TourBranchInput[];
   /** The hash the editor loaded. Saving sends it back so a stale editor cannot overwrite. */
   baseHash: string;
-  /** The hash of the current draft. */
-  hash: string;
+  /** A canonical signature of the draft, used only to tell whether it differs from what was loaded. */
+  signature: string;
   dirty: boolean;
 }
 
@@ -27,20 +26,31 @@ function renumber(steps: TourStepInput[]): TourStepInput[] {
   return steps.map((step, index) => ({ ...step, position: index + 1 }));
 }
 
-function hashOf(snapshot: EditorSnapshot): string {
-  return contentHash({ steps: snapshot.steps, branches: snapshot.branches });
+/**
+ * A stable string for the draft. The editor compares it with the signature of the
+ * loaded state to know whether anything changed; the real content hash is the
+ * server's, and it is only ever passed through here, never recomputed in a
+ * browser where node:crypto does not exist.
+ */
+function signatureOf(snapshot: EditorSnapshot): string {
+  return JSON.stringify({
+    steps: snapshot.steps.map((step) => [step.position, step.kind, step.route, step.selector, step.title, step.description, step.tooltipPosition ?? 'auto', step.spotlight ?? {}, step.durationMs ?? 0]),
+    branches: snapshot.branches.map((branch) => [branch.fromPosition, branch.toPosition, branch.condition]),
+  });
 }
 
 export class TourEditor {
   private state: EditorState;
   private past: EditorSnapshot[] = [];
   private future: EditorSnapshot[] = [];
+  private readonly loadedSignature: string;
 
   constructor(initial: EditorSnapshot, baseHash?: string) {
     const steps = renumber(initial.steps);
     const branches = [...initial.branches];
-    const hash = hashOf({ steps, branches });
-    this.state = { steps, branches, baseHash: baseHash ?? hash, hash, dirty: baseHash !== undefined && hash !== baseHash };
+    const signature = signatureOf({ steps, branches });
+    this.loadedSignature = signature;
+    this.state = { steps, branches, baseHash: baseHash ?? signature, signature, dirty: baseHash !== undefined && signature !== baseHash };
   }
 
   current(): EditorState {
@@ -55,14 +65,19 @@ export class TourEditor {
     return this.future.length > 0;
   }
 
+  /** The signature the server state had when it was loaded, so undo can return to clean. */
+  private baseSignature(): string {
+    return this.loadedSignature;
+  }
+
   private commit(next: EditorSnapshot): void {
     this.past.push({ steps: this.state.steps, branches: this.state.branches });
     if (this.past.length > HISTORY_LIMIT) this.past.shift();
     this.future = [];
     const steps = renumber(next.steps);
     const branches = [...next.branches];
-    const hash = hashOf({ steps, branches });
-    this.state = { steps, branches, baseHash: this.state.baseHash, hash, dirty: hash !== this.state.baseHash };
+    const signature = signatureOf({ steps, branches });
+    this.state = { steps, branches, baseHash: this.state.baseHash, signature, dirty: true };
   }
 
   /** Adds a step at the end, or after the given position. */
@@ -107,8 +122,8 @@ export class TourEditor {
     if (!previous) return this.current();
     this.future.push({ steps: this.state.steps, branches: this.state.branches });
     const steps = renumber(previous.steps);
-    const hash = hashOf({ steps, branches: previous.branches });
-    this.state = { steps, branches: previous.branches, baseHash: this.state.baseHash, hash, dirty: hash !== this.state.baseHash };
+    const signature = signatureOf({ steps, branches: previous.branches });
+    this.state = { steps, branches: previous.branches, baseHash: this.state.baseHash, signature, dirty: signature !== this.baseSignature() };
     return this.current();
   }
 
@@ -117,8 +132,8 @@ export class TourEditor {
     if (!next) return this.current();
     this.past.push({ steps: this.state.steps, branches: this.state.branches });
     const steps = renumber(next.steps);
-    const hash = hashOf({ steps, branches: next.branches });
-    this.state = { steps, branches: next.branches, baseHash: this.state.baseHash, hash, dirty: hash !== this.state.baseHash };
+    const signature = signatureOf({ steps, branches: next.branches });
+    this.state = { steps, branches: next.branches, baseHash: this.state.baseHash, signature, dirty: signature !== this.baseSignature() };
     return this.current();
   }
 
@@ -126,8 +141,8 @@ export class TourEditor {
   discard(server: EditorSnapshot): EditorState {
     const steps = renumber(server.steps);
     const branches = [...server.branches];
-    const hash = hashOf({ steps, branches });
-    this.state = { steps, branches, baseHash: hash, hash, dirty: false };
+    const signature = signatureOf({ steps, branches });
+    this.state = { steps, branches, baseHash: signature, signature, dirty: false };
     this.past = [];
     this.future = [];
     return this.current();
