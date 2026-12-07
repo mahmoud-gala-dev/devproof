@@ -11,7 +11,6 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test --config tests/e2e/playwright.config.ts",
     "dev:api": "pnpm --filter @devproof/api-server dev",
     "dev:dashboard": "pnpm --filter @devproof/dashboard dev",
     "dev:portal": "pnpm --filter @devproof/client-portal dev",

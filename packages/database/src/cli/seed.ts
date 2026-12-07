@@ -1,8 +1,11 @@
 import { eq } from 'drizzle-orm';
 import { hashPassword } from '@devproof/security';
+import { loadEnvFile } from '../load-env.js';
 import { createDatabase, defaultDatabaseUrl } from '../client.js';
 import { runMigrations } from '../migrate.js';
 import { memberships, organizations, users } from '../schema.js';
+
+loadEnvFile();
 
 const url = process.env.DATABASE_URL ?? defaultDatabaseUrl();
 const email = (process.env.SEED_OWNER_EMAIL ?? 'owner@devproof.local').toLowerCase();

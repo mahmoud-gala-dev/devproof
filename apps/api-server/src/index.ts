@@ -1,4 +1,9 @@
+import { loadEnvFile } from '@devproof/database';
 import { buildApp } from './app.js';
+
+// Read the repository's .env before any configuration is parsed. A variable that
+// is already exported wins over the file, and a missing file is not an error.
+loadEnvFile();
 
 const { app } = await buildApp();
 const { env } = app;

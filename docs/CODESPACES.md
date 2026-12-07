@@ -68,16 +68,16 @@ owner@devproof.local
 ChangeMe-DevProof-2026
 ```
 
-The setup script seeds that owner account. To use different credentials, export `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD` before the first seed:
+The setup script seeds that owner account. To use different credentials, put `SEED_OWNER_EMAIL` and `SEED_OWNER_PASSWORD` in a `.env` at the repository root (or export them) before the first seed:
 
 ```bash
 rm -rf data/pg
-SEED_OWNER_EMAIL=you@example.com SEED_OWNER_PASSWORD='something-long' pnpm --filter @devproof/database seed
+SEED_OWNER_EMAIL=you@example.com SEED_OWNER_PASSWORD='something-long' pnpm db:seed
 ```
 
 Once the user exists the seed does nothing, so re-running it will not reset the password.
 
-The defaults for every setting live in `apps/api-server/src/env.ts`, and a Codespace runs fine on those defaults: embedded PGlite in `./data/pg`, local artifact storage in `./data/artifacts`, port 4000, cookie not marked secure. Note that nothing loads a `.env` file (there is no dotenv dependency), so override a setting by exporting the variable in the terminal, or by adding it to `containerEnv` in `devcontainer.json`. `deploy/.env.example` lists the variables that exist.
+The defaults for every setting live in `apps/api-server/src/env.ts`, and a Codespace runs fine on those defaults: embedded PGlite in `./data/pg`, local artifact storage in `./data/artifacts`, port 4000, cookie not marked secure. To change one, copy `deploy/.env.example` to `.env` at the repository root: the API and both database CLIs load that file, and a variable exported in the shell wins over it. `containerEnv` in `devcontainer.json` works too, and is the right place for something every terminal should see.
 
 ## Screenshots, video and PDF
 

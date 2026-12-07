@@ -66,7 +66,11 @@ export async function createDatabase(options: DatabaseOptions): Promise<Database
     };
   }
 
-  const dataDir = options.memory ? undefined : url.replace(/^pglite:\/\//, '');
+  const rawDataDir = options.memory ? undefined : url.replace(/^pglite:\/\//, '');
+  // A relative pglite path is resolved from the repository root, not from the
+  // current working directory, so `pnpm db:migrate` and `pnpm dev:api` always
+  // open the same database even though they run from different folders.
+  const dataDir = rawDataDir ? path.resolve(repositoryRoot(), rawDataDir) : undefined;
   if (dataDir) mkdirSync(dataDir, { recursive: true });
   const client = dataDir ? new PGlite(dataDir) : new PGlite();
   const db = drizzlePglite(client, { schema }) as unknown as Database;
