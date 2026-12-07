@@ -34,6 +34,47 @@ export function createDeliveryHandlers(app: AppInstance): Record<string, StepHan
     });
   };
 
+  const approvedHashes = async (organizationId: string, projectId: string) => {
+    const rows = await app.services.approvals.list(organizationId, projectId, 'APPROVED');
+    const now = Date.now();
+    const hashes = new Set<string>();
+    for (const row of rows) {
+      if (new Date(row.expiresAt).getTime() <= now) continue;
+      for (const hash of row.contentHashes) hashes.add(hash);
+    }
+    return hashes;
+  };
+
+  const namesOf = (rows: Array<{ originalName: string }>) => {
+    const names = rows.slice(0, 5).map((row) => row.originalName);
+    return rows.length > names.length ? `${names.join(', ')} and ${rows.length - names.length} more` : names.join(', ');
+  };
+
+  /** Ask a human to approve exactly these artifacts, reusing an identical open request. */
+  const requestApproval = async (
+    organizationId: string,
+    projectId: string,
+    stepKey: string,
+    rows: Array<{ id: string; sha256: string; originalName: string }>,
+  ) => {
+    const hashes = rows.map((row) => row.sha256);
+    const wanted = hashes.slice().sort().join();
+    const existing = await app.services.approvals.list(organizationId, projectId);
+    const open = existing.find((row) => row.status === 'PENDING' && row.contentHashes.slice().sort().join() === wanted);
+    if (open) return open;
+    return app.services.approvals.create({
+      organizationId,
+      projectId,
+      operation: 'PUBLISH_REPORT',
+      description: `Delivery workflow ${stepKey}: approve publishing ${rows.length} artifact(s) to the client portal: ${namesOf(rows)}`,
+      artifactIds: rows.map((row) => row.id),
+      contentHashes: hashes,
+      requestingModule: 'workflows',
+      requestedBy: null,
+      ttlHours: 72,
+    });
+  };
+
   return {
     async verify_project_version({ organizationId, projectId }) {
       const versions = await app.services.versions.list(organizationId, projectId);
@@ -183,39 +224,46 @@ export function createDeliveryHandlers(app: AppInstance): Record<string, StepHan
     async request_human_approval({ organizationId, projectId, step }) {
       const rows = await clientArtifacts(organizationId, projectId);
       if (rows.length === 0) return { status: 'FAILED', error: 'nothing client-visible to approve' };
-      const hashes = rows.map((row) => row.sha256);
-      const existing = await app.services.approvals.list(organizationId, projectId);
-      const open = existing.find((row) => row.status === 'PENDING' && row.contentHashes.slice().sort().join() === hashes.slice().sort().join());
-      if (open) return { status: 'WAITING', detail: `approval ${open.id} pending since ${open.createdAt}` };
-      const approved = existing.find(
-        (row) => row.status === 'APPROVED' && new Date(row.expiresAt).getTime() > Date.now() && row.contentHashes.slice().sort().join() === hashes.slice().sort().join(),
-      );
-      if (approved) return { status: 'COMPLETED', detail: `approval ${approved.id} covers all ${hashes.length} artifact hash(es)` };
-      const created = await app.services.approvals.create({
-        organizationId,
-        projectId,
-        operation: 'PUBLISH_REPORT',
-        description: `Delivery workflow ${step.key}: approve publishing ${rows.length} artifact(s) to the client portal`,
-        artifactIds: rows.map((row) => row.id),
-        contentHashes: hashes,
-        requestingModule: 'workflows',
-        requestedBy: null,
-        ttlHours: 72,
-      });
-      return { status: 'WAITING', detail: `approval ${created.id} requested for ${hashes.length} artifact hash(es)` };
+      const approved = await approvedHashes(organizationId, projectId);
+      const uncovered = rows.filter((row) => !approved.has(row.sha256));
+      if (uncovered.length === 0) {
+        return { status: 'COMPLETED', detail: `an approved approval covers all ${rows.length} client-visible artifact(s)` };
+      }
+      const request = await requestApproval(organizationId, projectId, step.key, uncovered);
+      return {
+        status: 'WAITING',
+        detail: `${rows.length - uncovered.length} of ${rows.length} artifact(s) already approved; approval ${request.id} asked for the other ${uncovered.length}: ${namesOf(uncovered)}`,
+      };
     },
 
-    async publish_approved_content({ organizationId, projectId }) {
+    async publish_approved_content({ organizationId, projectId, step }) {
       const rows = await clientArtifacts(organizationId, projectId);
       if (rows.length === 0) return { status: 'FAILED', error: 'nothing client-visible to publish' };
       const portal = await ensurePortal(organizationId, projectId, null);
       if (!portal) return { status: 'FAILED', error: 'could not create or find a client portal' };
+      // An approval covers the exact content hashes it names. Publishing is
+      // all or nothing, so a file that arrived after the approval is named and
+      // put up for approval instead of being published behind a stale approval
+      // or dropped silently.
+      const approved = await approvedHashes(organizationId, projectId);
+      const uncovered = rows.filter((row) => !approved.has(row.sha256));
+      if (uncovered.length > 0) {
+        const request = await requestApproval(organizationId, projectId, step.key, uncovered);
+        return {
+          status: 'WAITING',
+          detail: `nothing published yet: ${uncovered.length} of ${rows.length} artifact(s) have no approved content hash (${namesOf(uncovered)}); approval ${request.id} asked for them`,
+        };
+      }
       const result = await app.services.portals.publish({ organizationId, portalId: portal.id, artifactIds: rows.map((row) => row.id) });
       if (!result) return { status: 'FAILED', error: 'portal not found' };
       if (result.rejected.length > 0) {
+        const nameById = new Map(rows.map((row) => [row.id, row.originalName]));
+        const refused = result.rejected
+          .map((entry) => `${nameById.get(entry.artifactId) ?? entry.artifactId.slice(0, 8)} (${entry.reason})`)
+          .join(', ');
         return {
           status: 'FAILED',
-          error: `portal refused ${result.rejected.length} artifact(s): ${result.rejected.map((entry) => `${entry.artifactId.slice(0, 8)} ${entry.reason}`).join(', ')}`,
+          error: `portal refused ${result.rejected.length} of ${rows.length} approved artifact(s): ${refused}`,
           detail: `${result.published.length} published, ${result.rejected.length} rejected`,
         };
       }

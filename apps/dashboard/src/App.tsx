@@ -2,9 +2,10 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { InlineSpinner } from './components/ui/states';
 import { useSession } from './hooks/useAuth';
-import { useI18n } from './lib/i18n';
 import { ActivityPage } from './pages/ActivityPage';
 import { AgentsPage } from './pages/Agents';
+import { AnalyzerPage } from './pages/Analyzer';
+import { JobsPage } from './pages/Jobs';
 import { QaPage } from './pages/Qa';
 import { DocumentationPage } from './pages/Documentation';
 import { ReportsPage } from './pages/Reports';
@@ -18,7 +19,6 @@ import { ClientsPage } from './pages/Clients';
 import { LoginPage } from './pages/Login';
 import { NotFoundPage } from './pages/NotFound';
 import { OverviewPage } from './pages/Overview';
-import { Part2ModulePage } from './pages/Part2Module';
 import { WorkflowsPage } from './pages/Workflows';
 import { ProjectDetailPage } from './pages/ProjectDetail';
 import { ProjectsPage } from './pages/Projects';
@@ -38,7 +38,6 @@ function RequireAuth({ children }: { children: JSX.Element }): JSX.Element {
 }
 
 export function App(): JSX.Element {
-  const { t } = useI18n();
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -56,7 +55,8 @@ export function App(): JSX.Element {
         <Route path="/clients/:id" element={<ClientDetailPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/analyzer" element={<Part2ModulePage title={t('nav.analyzer')} />} />
+        <Route path="/analyzer" element={<AnalyzerPage />} />
+        <Route path="/jobs" element={<JobsPage />} />
         <Route path="/qa" element={<QaPage />} />
         <Route path="/demo-studio" element={<DemoStudioPage />} />
         <Route path="/agents" element={<AgentsPage />} />

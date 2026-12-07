@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { inArray } from 'drizzle-orm';
+import { projects } from '@devproof/database';
 import { APPROVAL_OPERATIONS } from '@devproof/shared-types';
 import { policyFor } from '@devproof/approvals';
 import type { AppInstance } from '../../types.js';
@@ -25,6 +27,32 @@ export async function approvalRoutes(app: AppInstance): Promise<void> {
     '/approvals/policy',
     { preHandler: requireCapability('projects:read'), schema: { tags: ['approvals'], summary: 'The permission level of every operation' } },
     async () => ({ items: APPROVAL_OPERATIONS.map((operation) => policyFor(operation)) }),
+  );
+
+  app.get(
+    '/approvals',
+    {
+      preHandler: requireCapability('projects:read'),
+      schema: { tags: ['approvals'], summary: 'Approvals across every project, newest first', querystring: listQuery },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { status } = request.query as z.infer<typeof listQuery>;
+      const items = await app.services.approvals.list(auth.organizationId, undefined, status);
+      const projectIds = [...new Set(items.map((item) => item.projectId))];
+      const rows =
+        projectIds.length > 0
+          ? await app.db.select({ id: projects.id, name: projects.name, key: projects.key }).from(projects).where(inArray(projects.id, projectIds))
+          : [];
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      return {
+        items: items.map((item) => ({
+          ...item,
+          projectName: byId.get(item.projectId)?.name ?? 'unknown project',
+          projectKey: byId.get(item.projectId)?.key ?? '',
+        })),
+      };
+    },
   );
 
   app.post(
@@ -91,7 +119,16 @@ export async function approvalRoutes(app: AppInstance): Promise<void> {
         const { id } = request.params as z.infer<typeof approvalParams>;
         const { comment } = request.body as z.infer<typeof decisionBody>;
         try {
-          return await app.services.approvals[action](auth.organizationId, id, auth.userId, comment);
+          const approval = await app.services.approvals[action](auth.organizationId, id, auth.userId, comment);
+          // A decided approval is the event a waiting delivery run waits for.
+          if (action !== 'cancel') {
+            try {
+              await app.services.workflows.resumeWaiting(auth.organizationId, approval.projectId);
+            } catch {
+              // The decision stands even when no run can be advanced from here.
+            }
+          }
+          return approval;
         } catch (error) {
           throw notFound(error instanceof Error ? error.message : 'approval decision failed');
         }

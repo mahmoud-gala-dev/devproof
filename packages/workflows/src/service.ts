@@ -142,6 +142,36 @@ export class WorkflowService {
     return this.run(organizationId, workflowId);
   }
 
+  /**
+   * An approval decision is the event a waiting run is waiting for. Clear the
+   * WAITING steps of every waiting run on the project and advance them, so an
+   * approved run continues on its own instead of sitting until someone presses
+   * Retry on the step that asked for the approval.
+   */
+  async resumeWaiting(organizationId: string, projectId: string): Promise<number> {
+    const rows = await this.db
+      .select()
+      .from(workflows)
+      .where(and(eq(workflows.organizationId, organizationId), eq(workflows.projectId, projectId), eq(workflows.status, 'WAITING_APPROVAL')));
+    let resumed = 0;
+    for (const row of rows) {
+      const waitingSteps = await this.db
+        .select()
+        .from(workflowSteps)
+        .where(and(eq(workflowSteps.workflowId, row.id), eq(workflowSteps.status, 'WAITING')));
+      if (waitingSteps.length === 0) continue;
+      for (const step of waitingSteps) {
+        await this.db
+          .update(workflowSteps)
+          .set({ status: 'PENDING', error: null, detail: null, endedAt: null })
+          .where(eq(workflowSteps.id, step.id));
+      }
+      await this.run(organizationId, row.id);
+      resumed += 1;
+    }
+    return resumed;
+  }
+
   private async definitionFor(organizationId: string, workflowId: string): Promise<StepDefinition[]> {
     const [workflow] = await this.db
       .select()

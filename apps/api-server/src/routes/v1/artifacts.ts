@@ -34,6 +34,7 @@ export async function artifactRoutes(app: AppInstance): Promise<void> {
           mimeType: row.mimeType,
           byteSize: row.byteSize,
           originalName: row.originalName,
+          sha256: row.sha256,
           jobId: row.jobId,
           createdAt: row.createdAt,
           url: `/api/v1/artifacts/${row.id}/file`,

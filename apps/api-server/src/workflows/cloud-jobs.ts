@@ -45,7 +45,8 @@ export function createCloudJobRunner(app: AppInstance) {
     },
     async PORTAL_PUBLICATION(job) {
       const outcome = await handlers.publish_approved_content!(stepContext(job));
-      if (outcome.status !== 'COMPLETED') throw new Error(outcome.error ?? 'publication failed');
+      // A step that waits for an approval carries its reason in detail, not error.
+      if (outcome.status !== 'COMPLETED') throw new Error(outcome.error ?? outcome.detail ?? 'publication failed');
       return { summary: outcome.detail ?? 'published', result: { detail: outcome.detail ?? null } };
     },
     async AI_ANALYSIS(job) {

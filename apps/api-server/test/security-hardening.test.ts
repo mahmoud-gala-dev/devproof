@@ -259,7 +259,8 @@ describe('approval cannot be bypassed', () => {
     });
     expect(job.statusCode).toBe(201);
     expect(job.json().cloudRun.status).toBe('FAILED');
-    expect(job.json().cloudRun.summary).toContain('NOT_APPROVED');
+    expect(job.json().cloudRun.summary).toContain('unapproved.txt');
+    expect(job.json().cloudRun.summary).toContain('no approved content hash');
   });
 });
 

@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
 import { schema } from '@devproof/database';
 import { createTestContext, authHeaders, type TestContext } from './helpers.js';
 
@@ -183,19 +182,30 @@ describe('delivery workflow', () => {
     });
     const blocked = refused.json();
     const publish = blocked.steps.find((step: { key: string }) => step.key === 'publish_approved_content');
-    expect(publish.status).toBe('FAILED');
-    expect(publish.error).toContain('NOT_APPROVED');
+    // Publishing covers nothing it cannot prove: it names the uncovered file
+    // and asks for an approval of that file alone.
+    expect(publish.status).toBe('WAITING');
+    expect(publish.detail).toContain('late.png');
+    expect(publish.detail).toContain('no approved content hash');
     expect(blocked.deliveryComplete).toBe(false);
-    expect(blocked.status).toBe('FAILED');
 
-    await ctx.handle.db.delete(schema.artifacts).where(eq(schema.artifacts.id, late.id));
-    const resumed = await ctx.app.inject({
+    const open = (await ctx.app.services.approvals.list(ctx.orgId, projectId)).filter((row) => row.status === 'PENDING');
+    expect(open).toHaveLength(1);
+    expect(open[0]!.contentHashes).toEqual([late.sha256]);
+
+    // Deciding that approval resumes the waiting run by itself, with no manual retry.
+    const decided = await ctx.app.inject({
       method: 'POST',
-      url: `/api/v1/workflows/${workflowId}/steps/publish_approved_content/retry`,
+      url: `/api/v1/approvals/${open[0]!.id}/approve`,
       headers: authHeaders(ctx.ownerCookie),
+      payload: {},
     });
-    expect(resumed.json().status).toBe('COMPLETED');
-    expect(resumed.json().deliveryComplete).toBe(true);
+    expect(decided.statusCode).toBe(200);
+    const finished = await ctx.app.inject({ method: 'GET', url: `/api/v1/workflows/${workflowId}`, headers: authHeaders(ctx.ownerCookie) });
+    expect(finished.json().status).toBe('COMPLETED');
+    expect(finished.json().deliveryComplete).toBe(true);
+    const published = finished.json().steps.find((step: { key: string }) => step.key === 'publish_approved_content');
+    expect(published.detail).toContain('published');
   });
 
   it('hides the workflow from another organization', async () => {

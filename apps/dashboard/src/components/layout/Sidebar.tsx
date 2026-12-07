@@ -6,6 +6,7 @@ import {
   FlaskConical,
   FolderKanban,
   LayoutDashboard,
+  ListChecks,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -19,6 +20,7 @@ import {
 import type { ComponentType } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useI18n } from '../../lib/i18n';
+import { useMeta } from '../../hooks/useMeta';
 import { cn } from '../../lib/utils';
 import { useUiStore } from '../../store/ui';
 import { Badge } from '../ui/badge';
@@ -47,6 +49,7 @@ const sections: Array<{ titleKey: string; items: NavItem[] }> = [
       { to: '/qa', done: true, labelKey: 'nav.qa', icon: FlaskConical, part2: true },
       { to: '/demo-studio', done: true, labelKey: 'nav.demoStudio', icon: Video, part2: true },
       { to: '/agents', labelKey: 'nav.agents', icon: MonitorSmartphone },
+      { to: '/jobs', labelKey: 'nav.jobs', icon: ListChecks },
     ],
   },
   {
@@ -72,6 +75,7 @@ const sections: Array<{ titleKey: string; items: NavItem[] }> = [
 
 export function Sidebar(): JSX.Element {
   const { t } = useI18n();
+  const meta = useMeta();
   const sidebarOpen = useUiStore((state) => state.sidebarOpen);
   const setSidebarOpen = useUiStore((state) => state.setSidebarOpen);
 
@@ -148,7 +152,7 @@ export function Sidebar(): JSX.Element {
         </nav>
 
         <div className="border-t border-border/70 px-4 py-3 text-[10px] text-muted-foreground">
-          <p>Phase 14 · Part 2 in progress</p>
+          <p>{meta.data ? `Part ${meta.data.phase.part} · ${meta.data.phase.implemented.length} phases implemented` : 'DevProof'}</p>
         </div>
       </aside>
     </>

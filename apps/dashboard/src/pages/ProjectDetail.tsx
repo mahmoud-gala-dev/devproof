@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Boxes, FileText, FlaskConical, History, Settings2, Video } from 'lucide-react';
+import { ArrowLeft, FileText, FlaskConical, History, Settings2, Video } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -8,21 +8,12 @@ import { formatDateTime } from '../lib/utils';
 import type { ActivityRow, Paginated, ProjectDetail } from '../lib/types';
 import { ProjectForm } from '../components/projects/ProjectForm';
 import { AnalysisPanel } from '../components/projects/AnalysisPanel';
+import { ArtifactsPanel, TestRunsPanel } from '../components/projects/ProjectEvidence';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { EmptyState, ErrorState, LoadingBlock } from '../components/ui/states';
+import { ErrorState, LoadingBlock } from '../components/ui/states';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-
-function Part2Tab({ title, description }: { title: string; description: string }): JSX.Element {
-  return (
-    <Card>
-      <CardContent className="p-6">
-        <EmptyState title={title} description={description} icon={<Boxes className="h-5 w-5" />} />
-      </CardContent>
-    </Card>
-  );
-}
 
 export function ProjectDetailPage(): JSX.Element {
   const { t, locale } = useI18n();
@@ -125,9 +116,9 @@ export function ProjectDetailPage(): JSX.Element {
               <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   { label: t('nav.qa'), value: data.counts.testRuns },
-                  { label: 'Jobs', value: data.counts.jobs },
-                  { label: 'Running', value: data.counts.jobsRunning },
-                  { label: 'Artifacts', value: data.counts.artifacts },
+                  { label: t('nav.jobs'), value: data.counts.jobs },
+                  { label: t('jobs.running'), value: data.counts.jobsRunning },
+                  { label: t('jobs.artifacts'), value: data.counts.artifacts },
                 ].map((item) => (
                   <div key={item.label} className="rounded-md border border-border/70 p-3">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{item.label}</p>
@@ -195,13 +186,13 @@ export function ProjectDetailPage(): JSX.Element {
           <AnalysisPanel projectId={data.id} />
         </TabsContent>
         <TabsContent value="testing">
-          <Part2Tab title={t('nav.qa')} description={t('part2.body')} />
+          <TestRunsPanel projectId={data.id} />
         </TabsContent>
         <TabsContent value="screenshots">
-          <Part2Tab title={t('projects.tab.screenshots')} description={t('part2.body')} />
+          <ArtifactsPanel projectId={data.id} kind="SCREENSHOT" />
         </TabsContent>
         <TabsContent value="videos">
-          <Part2Tab title={t('nav.demoStudio')} description={t('part2.body')} />
+          <ArtifactsPanel projectId={data.id} kind="VIDEO" />
         </TabsContent>
 
         <TabsContent value="activity">

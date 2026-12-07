@@ -27,6 +27,17 @@ export class ReportService {
     const cases = runIds.length > 0 ? await this.db.select().from(testResults).where(inArray(testResults.runId, runIds)) : [];
     const runKind = new Map(runs.map((run) => [run.id, run.kind]));
 
+    // A failure only counts while its run is the newest of its kind. Runs are
+    // ordered newest first, so the first run of each kind is the current one.
+    const currentRunIds = new Set<string>();
+    const seenKinds = new Set<string>();
+    for (const run of runs) {
+      if (seenKinds.has(run.kind)) continue;
+      seenKinds.add(run.kind);
+      currentRunIds.add(run.id);
+    }
+    const failing = cases.filter((item) => item.status === 'FAILED' && currentRunIds.has(item.runId));
+
     const files = await this.db
       .select()
       .from(artifacts)
@@ -34,7 +45,6 @@ export class ReportService {
       .orderBy(desc(artifacts.createdAt))
       .limit(200);
 
-    const failing = cases.filter((item) => item.status === 'FAILED');
     const timed = cases.filter((item) => item.durationMs !== null).sort((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0));
     const totalRunMs = runs.reduce((sum, run) => sum + (run.durationMs ?? 0), 0);
 

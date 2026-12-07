@@ -3,21 +3,36 @@ import type { ReportBranding, ReportMetrics, ReportSections } from './types.js';
 
 const notMeasured = 'not measured';
 
+/**
+ * The current state per test kind: the newest run of each kind, in the order the
+ * metrics list them (newest first). Readiness is a statement about now, so one
+ * old failed run must not keep a project NOT_READY after a newer run of the same
+ * kind passed.
+ */
+function currentRuns(runs: ReportMetrics['testRuns']): ReportMetrics['testRuns'] {
+  const latest = new Map<string, ReportMetrics['testRuns'][number]>();
+  for (const run of runs) if (!latest.has(run.kind)) latest.set(run.kind, run);
+  return [...latest.values()];
+}
+
 /** Rule-based readiness: derived from recorded outcomes only, never a score. */
 export function assessReadiness(metrics: ReportMetrics): ReportSections['deliveryReadiness'] {
   const reasons: string[] = [];
   if (metrics.testRuns.length === 0) {
     return { status: 'UNKNOWN', reasons: ['No test runs are recorded for this project, so readiness cannot be judged.'] };
   }
-  const failed = metrics.testRuns.filter((run) => run.status === 'FAILED');
-  const blocked = metrics.testRuns.filter((run) => run.status === 'BLOCKED');
-  const passed = metrics.testRuns.filter((run) => run.status === 'PASSED');
-  if (failed.length > 0) reasons.push(`${failed.length} run(s) failed: ${failed.map((run) => run.kind).join(', ')}`);
-  if (blocked.length > 0) reasons.push(`${blocked.length} run(s) could not execute and are recorded BLOCKED`);
-  if (passed.length === 0) reasons.push('No run has passed yet');
-  if (metrics.failingCases.length > 0) reasons.push(`${metrics.failingCases.length} failing case(s) are recorded`);
+  const current = currentRuns(metrics.testRuns);
+  const superseded = metrics.testRuns.length - current.length;
+  const failed = current.filter((run) => run.status === 'FAILED');
+  const blocked = current.filter((run) => run.status === 'BLOCKED');
+  const passed = current.filter((run) => run.status === 'PASSED');
+  if (failed.length > 0) reasons.push(`${failed.length} current run(s) failed: ${failed.map((run) => run.kind).join(', ')}`);
+  if (blocked.length > 0) reasons.push(`${blocked.length} current run(s) could not execute and are recorded BLOCKED`);
+  if (passed.length === 0) reasons.push('No current run has passed yet');
+  if (metrics.failingCases.length > 0) reasons.push(`${metrics.failingCases.length} failing case(s) are recorded in the current runs`);
+  if (superseded > 0) reasons.push(`${superseded} older run(s) are superseded by a newer run of the same kind and are not counted`);
   const status = failed.length === 0 && blocked.length === 0 && passed.length > 0 ? 'READY' : 'NOT_READY';
-  if (status === 'READY') reasons.push(`${passed.length} run(s) passed with no failures and no blocked runs`);
+  if (status === 'READY') reasons.push(`${passed.length} current run(s) passed with no failures and no blocked runs`);
   return { status, reasons };
 }
 

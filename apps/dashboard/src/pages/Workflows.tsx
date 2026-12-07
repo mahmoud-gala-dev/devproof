@@ -94,6 +94,14 @@ export function WorkflowsPage(): JSX.Element {
     onSuccess: invalidate,
   });
 
+  const stopped = activeRun
+    ? activeRun.steps.find((step) => step.status === 'WAITING') ??
+      activeRun.steps.find((step) => step.status === 'FAILED') ??
+      activeRun.steps.find((step) => step.status === 'BLOCKED') ??
+      null
+    : null;
+  const completedCount = activeRun ? activeRun.steps.filter((step) => step.status === 'COMPLETED').length : 0;
+
   if (projects.isLoading) return <LoadingBlock />;
   if (projects.isError) return <ErrorState onRetry={() => void projects.refetch()} />;
 
@@ -166,6 +174,24 @@ export function WorkflowsPage(): JSX.Element {
           ) : null}
         </CardContent>
       </Card>
+
+      {activeRun && stopped ? (
+        <Card className={stopped.status === 'WAITING' ? 'border-warning/50' : 'border-destructive/50'}>
+          <CardContent className="space-y-1 p-4 text-sm">
+            <p className="font-medium">
+              Stopped at step {stopped.position} of {activeRun.steps.length}: {stopped.title} <StatusBadge status={stopped.status} />
+            </p>
+            <p className="text-muted-foreground">{stopped.detail ?? 'no detail recorded for this step'}</p>
+            {stopped.error ? <p className="text-destructive">{stopped.error}</p> : null}
+            <p className="text-xs text-muted-foreground">
+              {completedCount} of {activeRun.steps.length} steps completed.{' '}
+              {stopped.status === 'WAITING'
+                ? 'This step waits for a human decision; deciding the request in Approvals advances the run on its own.'
+                : 'Fix the cause named above, then use Retry on that step.'}
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {activeRun ? (
         <Card>

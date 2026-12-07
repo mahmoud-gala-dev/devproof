@@ -61,7 +61,11 @@ export function OverviewPage(): JSX.Element {
           <h1 className="font-display text-xl font-semibold">{t('overview.title')}</h1>
           <p className="text-xs text-muted-foreground">{t('overview.subtitle')}</p>
         </div>
-        <Badge tone="primary">{meta.data ? `Phase ${meta.data.phase.part} · Part 1` : 'Part 1'}</Badge>
+        <Badge tone="primary">
+          {meta.data
+            ? `Part ${meta.data.phase.part} · Phase ${meta.data.phase.implemented[meta.data.phase.implemented.length - 1] ?? '—'}`
+            : 'DevProof'}
+        </Badge>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
