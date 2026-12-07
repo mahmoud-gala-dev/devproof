@@ -18,6 +18,7 @@ import { reportRoutes } from './reports.js';
 import { approvalRoutes } from './approvals.js';
 import { synchronizationRoutes } from './synchronization.js';
 import { clientPortalRoutes } from './client-portals.js';
+import { aiRoutes } from './ai.js';
 
 export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(authRoutes);
@@ -39,4 +40,5 @@ export async function v1Routes(app: AppInstance): Promise<void> {
   await app.register(approvalRoutes);
   await app.register(synchronizationRoutes);
   await app.register(clientPortalRoutes);
+  await app.register(aiRoutes);
 }

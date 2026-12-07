@@ -21,6 +21,9 @@ const envSchema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().int().min(10).max(100_000).default(600),
   LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(3).max(1000).default(10),
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
+  /** Encrypts stored AI provider keys. Without it a key cannot be stored at all. */
+  AI_ENCRYPTION_KEY: z.string().min(16).optional(),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(20000),
 });
 
 export type Env = z.infer<typeof envSchema>;

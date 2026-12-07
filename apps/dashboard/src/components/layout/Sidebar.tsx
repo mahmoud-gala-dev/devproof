@@ -53,7 +53,7 @@ const sections: Array<{ titleKey: string; items: NavItem[] }> = [
     items: [
       { to: '/documentation', done: true, labelKey: 'nav.documentation', icon: FileText, part2: true },
       { to: '/reports', done: true, labelKey: 'nav.reports', icon: FileText, part2: true },
-      { to: '/ai', labelKey: 'nav.ai', icon: Sparkles, part2: true },
+      { to: '/ai', done: true, labelKey: 'nav.ai', icon: Sparkles, part2: true },
       { to: '/approvals', done: true, labelKey: 'nav.approvals', icon: ShieldCheck, part2: true },
       { to: '/portals', done: true, labelKey: 'nav.portals', icon: Bot, part2: true },
       { to: '/synchronization', done: true, labelKey: 'nav.sync', icon: RefreshCw, part2: true },
@@ -146,7 +146,7 @@ export function Sidebar(): JSX.Element {
         </nav>
 
         <div className="border-t border-border/70 px-4 py-3 text-[10px] text-muted-foreground">
-          <p>Phase 12 · Part 2 in progress</p>
+          <p>Phase 13 · Part 2 in progress</p>
         </div>
       </aside>
     </>

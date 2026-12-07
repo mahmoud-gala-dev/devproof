@@ -31,6 +31,7 @@ export default defineConfig({
       '@devproof/cloud': pkg('cloud'),
       '@devproof/sync': pkg('sync'),
       '@devproof/portal': pkg('portal'),
+      '@devproof/ai': pkg('ai'),
       '@devproof/project-analyzer': pkg('project-analyzer'),
     },
   },

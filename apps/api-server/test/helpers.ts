@@ -28,7 +28,7 @@ async function login(app: App, email: string, password: string): Promise<string>
   return raw.split(';')[0]!;
 }
 
-export async function createTestContext(): Promise<TestContext> {
+export async function createTestContext(overrides: Record<string, string> = {}): Promise<TestContext> {
   const handle = await createDatabase({ url: 'pglite://memory', memory: true });
   const env = loadEnv({
     NODE_ENV: 'test',
@@ -36,6 +36,7 @@ export async function createTestContext(): Promise<TestContext> {
     LOG_LEVEL: 'silent',
     LOGIN_RATE_LIMIT_MAX: '50',
     SESSION_TTL_HOURS: '1',
+    ...overrides,
   } as NodeJS.ProcessEnv);
   const { app } = await buildApp({ env, database: handle });
 

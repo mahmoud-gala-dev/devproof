@@ -10,6 +10,7 @@ import { ReportService } from '@devproof/reporting';
 import { ApprovalService } from '@devproof/approvals';
 import { SyncService } from '@devproof/sync';
 import { PortalService } from '@devproof/portal';
+import { AiService } from '@devproof/ai';
 import { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
 import { LocalFsStore, type ArtifactStore } from '@devproof/storage';
 
@@ -39,6 +40,7 @@ export async function connectDatabase(
     approvals: new ApprovalService(db),
     sync: new SyncService(db),
     portals: new PortalService(db, store),
+    ai: new AiService(db, { encryptionKey: app.env.AI_ENCRYPTION_KEY ?? null, timeoutMs: app.env.AI_TIMEOUT_MS }),
   });
   app.decorate('artifacts', store);
   return handle;

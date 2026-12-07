@@ -11,6 +11,7 @@ import { ReportsPage } from './pages/Reports';
 import { ApprovalsPage } from './pages/Approvals';
 import { SynchronizationPage } from './pages/Synchronization';
 import { ClientPortalsPage } from './pages/ClientPortals';
+import { AiAssistantPage } from './pages/AiAssistant';
 import { DemoStudioPage } from './pages/DemoStudio';
 import { ClientDetailPage } from './pages/ClientDetail';
 import { ClientsPage } from './pages/Clients';
@@ -60,7 +61,7 @@ export function App(): JSX.Element {
         <Route path="/agents" element={<AgentsPage />} />
         <Route path="/documentation" element={<DocumentationPage />} />
         <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/ai" element={<Part2ModulePage title={t('nav.ai')} />} />
+        <Route path="/ai" element={<AiAssistantPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/synchronization" element={<SynchronizationPage />} />
         <Route path="/portals" element={<ClientPortalsPage />} />

@@ -37,7 +37,8 @@
     "fastify-type-provider-zod": "^4.0.2",
     "zod": "^3.24.1",
     "@devproof/sync": "workspace:*",
-    "@devproof/portal": "workspace:*"
+    "@devproof/portal": "workspace:*",
+    "@devproof/ai": "workspace:*"
   },
   "devDependencies": {
     "pino-pretty": "^13.0.0",
