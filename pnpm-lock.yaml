@@ -71,6 +71,9 @@ importers:
       '@devproof/storage':
         specifier: workspace:*
         version: link:../../packages/storage
+      '@devproof/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@fastify/cookie':
         specifier: ^11.0.1
         version: 11.1.5
@@ -434,6 +437,18 @@ importers:
       '@devproof/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+
+  packages/sync:
+    dependencies:
+      '@devproof/database':
+        specifier: workspace:*
+        version: link:../database
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+      drizzle-orm:
+        specifier: ^0.38.3
+        version: 0.38.4(@electric-sql/pglite@0.2.17)(@types/pg@8.23.1)(@types/react@18.3.32)(pg@8.23.1)(react@18.3.1)
 
 packages:
 

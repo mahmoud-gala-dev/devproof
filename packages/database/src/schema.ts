@@ -538,11 +538,16 @@ export const artifacts = pgTable(
     sha256: text('sha256').notNull(),
     storageKey: text('storage_key').notNull(),
     originalName: text('original_name').notNull(),
+    /** Stable identifier minted by the local agent, so a re-sync maps to the same row. */
+    externalKey: text('external_key'),
+    /** Content version used by version-aware synchronization. */
+    contentVersion: integer('content_version').notNull().default(1),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('artifacts_project_hash_key').on(t.projectId, t.sha256),
+    uniqueIndex('artifacts_project_external_key').on(t.projectId, t.externalKey),
     index('artifacts_project_idx').on(t.projectId, t.createdAt),
     check('artifacts_kind_check', inList('kind', ARTIFACT_KINDS)),
     check('artifacts_sha256_format', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
@@ -600,6 +605,7 @@ export const syncRecords = pgTable(
     organizationId: uuid('organization_id')
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
     entityType: text('entity_type').notNull(),
     entityId: text('entity_id').notNull(),
     direction: text('direction').notNull().default('UP'),
@@ -611,7 +617,10 @@ export const syncRecords = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('sync_records_entity_idx').on(t.entityType, t.entityId)],
+  (t) => [
+    index('sync_records_entity_idx').on(t.entityType, t.entityId),
+    index('sync_records_project_idx').on(t.projectId, t.createdAt),
+  ],
 );
 
 /* ------------------------------------- Part 2 tables (created now, unused yet) */
@@ -849,6 +858,11 @@ export const aiProviderConfigs = pgTable(
   (t) => [uniqueIndex('ai_provider_configs_key').on(t.organizationId, t.provider)],
 );
 
+/**
+ * A disagreement the synchronization engine refused to settle by itself: the same
+ * item exists on both sides with different content. It stays open until a person
+ * decides, and only a KEEP_LOCAL decision lets a later push replace stored bytes.
+ */
 export const syncConflicts = pgTable(
   'sync_conflicts',
   {
@@ -856,16 +870,32 @@ export const syncConflicts = pgTable(
     organizationId: uuid('organization_id')
       .notNull()
       .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
     entityType: text('entity_type').notNull(),
+    /** Artifact or job id, kept as text so the column needs no destructive cast. */
     entityId: text('entity_id').notNull(),
+    externalKey: text('external_key'),
     localHash: text('local_hash'),
     cloudHash: text('cloud_hash'),
+    localVersion: integer('local_version'),
+    cloudVersion: integer('cloud_version'),
+    reason: text('reason'),
+    state: text('state').notNull().default('OPEN'),
+    note: text('note'),
     resolution: text('resolution'),
     resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index('sync_conflicts_org_idx').on(t.organizationId, t.createdAt)],
+  (t) => [
+    index('sync_conflicts_org_idx').on(t.organizationId, t.createdAt),
+    index('sync_conflicts_project_idx').on(t.projectId, t.state),
+    check('sync_conflicts_state_check', sql`${t.state} in ('OPEN','RESOLVED')`),
+    check(
+      'sync_conflicts_resolution_check',
+      sql`${t.resolution} is null or ${t.resolution} in ('KEEP_LOCAL','KEEP_CLOUD','KEEP_BOTH')`,
+    ),
+  ],
 );
 
 export const workflows = pgTable(

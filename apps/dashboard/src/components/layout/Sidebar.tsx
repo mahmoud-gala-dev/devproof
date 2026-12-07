@@ -12,6 +12,7 @@ import {
   Users,
   Video,
   MonitorSmartphone,
+  RefreshCw,
   X,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
@@ -55,6 +56,7 @@ const sections: Array<{ titleKey: string; items: NavItem[] }> = [
       { to: '/ai', labelKey: 'nav.ai', icon: Sparkles, part2: true },
       { to: '/approvals', done: true, labelKey: 'nav.approvals', icon: ShieldCheck, part2: true },
       { to: '/portals', labelKey: 'nav.portals', icon: Bot, part2: true },
+      { to: '/synchronization', done: true, labelKey: 'nav.sync', icon: RefreshCw, part2: true },
     ],
   },
   {
@@ -144,7 +146,7 @@ export function Sidebar(): JSX.Element {
         </nav>
 
         <div className="border-t border-border/70 px-4 py-3 text-[10px] text-muted-foreground">
-          <p>Phase 09 · Part 2 in progress</p>
+          <p>Phase 11 · Part 2 in progress</p>
         </div>
       </aside>
     </>
