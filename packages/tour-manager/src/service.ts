@@ -819,6 +819,15 @@ export class TourService {
   async playerConfig(organizationId: string, versionId: string): Promise<TourPlayerConfig> {
     const { version, tour } = await this.assertVersion(organizationId, versionId);
     const { steps } = await this.stepsOf(version.id);
+    // Only audio that still matches its script is offered; stale audio is never played.
+    const narration = await this.narrations(organizationId, version.id);
+    const byStep = new Map<string, Array<{ locale: string; url: string }>>();
+    for (const item of narration.items) {
+      if (item.stale || !item.artifactId) continue;
+      const list = byStep.get(item.stepId) ?? [];
+      list.push({ locale: item.locale, url: `/api/v1/artifacts/${item.artifactId}/content` });
+      byStep.set(item.stepId, list);
+    }
     return {
       id: version.id,
       key: tour.key,
@@ -843,6 +852,7 @@ export class TourService {
                 selector: (step.expectedAction.selector as string | null | undefined) ?? null,
               }
             : null,
+        narration: byStep.get(step.id) ?? [],
       })),
     };
   }

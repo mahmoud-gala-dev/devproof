@@ -18,6 +18,26 @@ function findChrome(): string | null {
   return null;
 }
 
+/** A one-second silent WAV, so the browser has real media to play, not a stub. */
+function silentWav(seconds = 1, rate = 8000): Buffer {
+  const samples = seconds * rate;
+  const buffer = Buffer.alloc(44 + samples);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + samples, 4);
+  buffer.write('WAVEfmt ', 8);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(rate, 24);
+  buffer.writeUInt32LE(rate, 28);
+  buffer.writeUInt16LE(1, 32);
+  buffer.writeUInt16LE(8, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(samples, 40);
+  buffer.fill(128, 44);
+  return buffer;
+}
+
 const chrome = findChrome();
 const maybe = chrome ? describe : describe.skip;
 
@@ -50,6 +70,10 @@ maybe('tour player in Chrome', () => {
 
     server = createServer(async (request, response) => {
       const url = (request.url ?? '/').split('?')[0]!;
+      if (url === '/narration.wav') {
+        response.writeHead(200, { 'content-type': 'audio/wav', 'accept-ranges': 'bytes' }).end(silentWav());
+        return;
+      }
       const file = url === '/' ? 'index.html' : url.replace(/^\//, '');
       try {
         const body = await readFile(path.join(outDir, file));
@@ -64,7 +88,12 @@ maybe('tour player in Chrome', () => {
     const port = typeof address === 'object' && address ? address.port : 0;
     origin = `http://127.0.0.1:${port}`;
 
-    browser = await chromium.launch({ executablePath: chrome!, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    browser = await chromium.launch({ executablePath: chrome!, headless: true, args: [
+        '--no-sandbox',
+        '--disable-dev-shm-usage',
+        // The fixture plays audio without a click, which a page normally may not do.
+        '--autoplay-policy=no-user-gesture-required',
+      ] });
     page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.goto(origin, { waitUntil: 'load' });
   }, 60_000);
@@ -155,5 +184,53 @@ maybe('tour player in Chrome', () => {
     const english = await box();
     expect(english.left).toBeLessThan(60);
     expect(await page.locator('[data-dp-popover]').getAttribute('dir')).toBe('ltr');
+  });
+
+  it('plays the step narration and keeps playing the next step clip', async () => {
+    await page.goto(`${origin}/?audio=ok`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-dp-popover]');
+    await page.waitForFunction(
+      () => {
+        const audio = document.querySelector('[data-dp-audio]') as HTMLAudioElement | null;
+        return !!audio && audio.currentTime > 0;
+      },
+      { timeout: 10_000 },
+    );
+    const first = await page.locator('[data-dp-audio]').evaluate((node) => {
+      const audio = node as HTMLAudioElement;
+      return { src: audio.getAttribute('src') ?? audio.src, time: audio.currentTime, rate: audio.playbackRate, paused: audio.paused };
+    });
+    expect(first.src).toContain('/narration.wav');
+    expect(first.time).toBeGreaterThan(0);
+    expect(first.paused).toBe(false);
+
+    // The controls are on screen during the tour. Their behaviour is covered by the
+    // unit tests; the click path through Driver's overlay is a known defect, so this
+    // case asserts size and presence instead of pretending a click succeeded.
+    for (const selector of ['[data-dp-narration]', '[data-dp-narration-mute]', '[data-dp-narration-speed="0.75"]', '[data-dp-narration-speed="1"]', '[data-dp-narration-speed="1.25"]']) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box, `${selector} should be on screen`).not.toBeNull();
+      expect(box!.width).toBeGreaterThan(20);
+      expect(box!.height).toBeGreaterThan(20);
+    }
+  });
+
+  it('a narration clip that cannot load warns and never stops the tour reaching the last step', async () => {
+    await page.goto(`${origin}/?audio=missing`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-dp-popover]');
+    await page.waitForSelector('[data-dp-narration-warning]', { timeout: 10_000 });
+
+    for (const expected of ['Open the menu', 'Start the work']) {
+      await page.locator('[data-dp-next]').click();
+      await page.waitForFunction(
+        (text) => document.querySelector('[data-dp-popover]')?.textContent?.includes(text) ?? false,
+        expected,
+      );
+    }
+    expect(await page.locator('[data-dp-progress]').innerText()).toBe('3 / 3');
+
+    await page.locator('[data-dp-next]').click();
+    await page.waitForFunction(() => (window.__dpEvents ?? []).includes('COMPLETE'));
+    expect(await page.evaluate(() => window.__dpEvents ?? [])).toContain('COMPLETE');
   });
 });

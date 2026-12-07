@@ -61,7 +61,20 @@ const tour = {
   ],
 };
 
-const locale = new URLSearchParams(window.location.search).get('locale') ?? undefined;
+const params = new URLSearchParams(window.location.search);
+const locale = params.get('locale') ?? undefined;
+// ?audio=ok points every step at a real clip; ?audio=missing points at a file the
+// server does not have, so the tour has to keep working without a voice.
+const audio = params.get('audio');
+if (audio) {
+  const url = audio === 'missing' ? '/does-not-exist.wav' : '/narration.wav';
+  for (const step of tour.steps) {
+    (step as { narration?: Array<{ locale: string; url: string }> }).narration = [
+      { locale: 'en', url },
+      { locale: 'ar', url },
+    ];
+  }
+}
 
 createRoot(document.getElementById('root')!).render(
   <TourPlayer
