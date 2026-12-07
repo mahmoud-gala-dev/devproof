@@ -10,6 +10,7 @@ import { createLogger } from '@devproof/logging';
 import { loadEnv, type Env } from './env.js';
 import type { AppInstance } from './types.js';
 import { registerErrorHandler } from './errors.js';
+import { registerHardening } from './plugins/hardening.js';
 import { registerAuth } from './plugins/auth.js';
 import { registerAgentAuth } from './plugins/agent-auth.js';
 import { connectDatabase } from './plugins/database.js';
@@ -82,6 +83,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   registerAuth(app);
   registerAgentAuth(app);
   registerErrorHandler(app);
+  registerHardening(app);
 
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('x-request-id', request.id);

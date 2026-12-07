@@ -237,6 +237,14 @@ export function decideExecution(
     return { run: false, outcome: 'BLOCKED', errorCode: 'UNKNOWN_JOB_TYPE', reason: `unknown job type ${job.type}` };
   }
   const spec = JOB_OPERATIONS[job.type];
+  if (spec.cloud) {
+    return {
+      run: false,
+      outcome: 'BLOCKED',
+      errorCode: 'CLOUD_ONLY',
+      reason: `${job.type} is executed by the server and is never run on an agent`,
+    };
+  }
   if (!options.hasHandler) {
     return {
       run: false,
