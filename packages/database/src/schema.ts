@@ -382,6 +382,65 @@ export const jobLogs = pgTable(
 
 /* ------------------------------------------------------------------ testing */
 
+export const analysisRuns = pgTable(
+  'analysis_runs',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    versionId: uuid('version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'set null' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    status: text('status').notNull().default('COMPLETED'),
+    mode: text('mode').notNull().default('STATIC'),
+    rootPath: text('root_path').notNull(),
+    report: jsonb('report').$type<Record<string, unknown>>().notNull().default({}),
+    technologyCount: integer('technology_count').notNull().default(0),
+    routeCount: integer('route_count').notNull().default(0),
+    issueCount: integer('issue_count').notNull().default(0),
+    durationMs: integer('duration_ms'),
+    errorCode: text('error_code'),
+    errorMessage: text('error_message'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('analysis_runs_project_idx').on(t.projectId, t.startedAt),
+    index('analysis_runs_org_idx').on(t.organizationId, t.startedAt),
+  ],
+);
+
+export const analysisFindings = pgTable(
+  'analysis_findings',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    analysisRunId: uuid('analysis_run_id')
+      .notNull()
+      .references(() => analysisRuns.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    severity: text('severity').notNull().default('INFO'),
+    /** STATIC means read from files; AI means a model interpretation. Never mixed silently. */
+    source: text('source').notNull().default('STATIC'),
+    title: text('title').notNull(),
+    detail: text('detail'),
+    evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('analysis_findings_run_idx').on(t.analysisRunId),
+    check('analysis_findings_source_check', inList('source', ['STATIC', 'AI'])),
+    check('analysis_findings_severity_check', inList('severity', ['INFO', 'LOW', 'MEDIUM', 'HIGH'])),
+  ],
+);
+
 export const testRuns = pgTable(
   'test_runs',
   {

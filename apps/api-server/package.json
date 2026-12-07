@@ -17,6 +17,7 @@
     "@devproof/database": "workspace:*",
     "@devproof/job-engine": "workspace:*",
     "@devproof/logging": "workspace:*",
+    "@devproof/project-analyzer": "workspace:*",
     "@devproof/project-manager": "workspace:*",
     "@devproof/security": "workspace:*",
     "@devproof/shared-types": "workspace:*",

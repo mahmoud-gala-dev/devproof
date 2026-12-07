@@ -14,7 +14,8 @@ export interface JobOperationSpec {
 
 const analysisPayload = z
   .object({
-    projectId: z.string().uuid(),
+    // projectId travels on the job itself; accepting it here is a convenience only.
+    projectId: z.string().uuid().optional(),
     folderPath: z.string().min(1),
     maxDepth: z.number().int().min(1).max(8).default(4),
     includeHidden: z.boolean().default(false),
@@ -23,7 +24,7 @@ const analysisPayload = z
 
 const testPayload = z
   .object({
-    projectId: z.string().uuid(),
+    projectId: z.string().uuid().optional(),
     folderPath: z.string().min(1),
     suite: z.enum(['unit', 'integration', 'e2e', 'responsive']),
     command: z.enum(['vitest', 'playwright']),
@@ -35,7 +36,7 @@ const testPayload = z
 
 const capturePayload = z
   .object({
-    projectId: z.string().uuid(),
+    projectId: z.string().uuid().optional(),
     folderPath: z.string().min(1),
     baseUrl: z.string().url(),
     scenario: z.string().min(1).max(120).default('default'),

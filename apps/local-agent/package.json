@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
-  "bin": { "devproof-agent": "./dist/index.js" },
+  "bin": {
+    "devproof-agent": "./dist/index.js"
+  },
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsc -p tsconfig.json",
@@ -12,6 +14,7 @@
   },
   "dependencies": {
     "@devproof/agent-protocol": "workspace:*",
+    "@devproof/project-analyzer": "workspace:*",
     "@devproof/security": "workspace:*",
     "@devproof/shared-types": "workspace:*"
   },

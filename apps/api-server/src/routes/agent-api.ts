@@ -90,6 +90,17 @@ export async function agentApiRoutes(app: AppInstance): Promise<void> {
       } catch {
         throw notFound('Job not found for this agent');
       }
+      const analysis = (result.result as { analysis?: unknown; projectId?: string } | undefined)?.analysis;
+      const projectId = (result.result as { projectId?: string } | undefined)?.projectId;
+      if (result.outcome === 'COMPLETED' && analysis && projectId) {
+        await app.services.analyses.save({
+          organizationId: identity.organizationId,
+          projectId,
+          jobId: id,
+          agentId: identity.agentId,
+          report: analysis as Parameters<typeof app.services.analyses.save>[0]['report'],
+        });
+      }
       request.log.info({ jobId: id, outcome: result.outcome }, 'agent reported job result');
       return reply.status(204).send();
     },

@@ -3,6 +3,7 @@ import { hostname } from 'node:os';
 import { loadConfig, saveConfig, appendHistory, readHistory, redactToken, configPath, type AgentConfig } from './config.js';
 import { AgentClient, AgentHttpError } from './client.js';
 import { Executor } from './executor.js';
+import { analysisHandler } from './handlers/analysis.js';
 import { AGENT_VERSION } from './version.js';
 
 function platform(): 'linux' | 'win32' | 'darwin' | 'other' {
@@ -120,9 +121,9 @@ async function start(flags: Record<string, string | boolean>): Promise<void> {
     token: config.agentToken,
     onRetry: (attempt, error) => console.error(`network hiccup (${error.message}), retry ${attempt}`),
   });
-  const executor = new Executor([]);
+  const executor = new Executor([analysisHandler]);
   console.log(`agent ${config.name} (${config.agentId}) -> ${config.serverUrl}`);
-  console.log(`registered operations: ${executor.supportedTypes().length === 0 ? 'none yet (analysis and testing arrive in the next phases)' : executor.supportedTypes().join(', ')}`);
+  console.log(`registered operations: ${executor.supportedTypes().join(', ')}`);
 
   if (flags.once) {
     const alive = await heartbeatOnce(client, config);

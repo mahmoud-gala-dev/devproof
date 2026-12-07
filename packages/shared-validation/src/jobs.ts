@@ -9,6 +9,8 @@ export const createJobSchema = z.object({
   priority: z.number().int().min(0).max(9).default(5),
   /** Optional caller-supplied key. Combined with project, version and type it makes enqueueing idempotent. */
   idempotencyKey: z.string().trim().min(1).max(120).optional(),
+  /** Operation-specific input. The agent validates it against the job registry before running anything. */
+  payload: z.record(z.unknown()).optional(),
 });
 
 export const jobQuerySchema = z.object({

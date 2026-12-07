@@ -26,6 +26,7 @@ export async function jobRoutes(app: AppInstance): Promise<void> {
         projectId: body.projectId,
         versionId: body.versionId ?? null,
         type: body.type,
+        payload: body.payload ?? {},
         priority: body.priority,
         idempotencyKey: body.idempotencyKey ?? null,
         createdBy: auth.userId,

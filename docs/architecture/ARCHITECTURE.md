@@ -31,7 +31,9 @@ Core tenancy: `organizations` → `users` (role), `sessions`, `activity_logs`, `
 
 Product: `clients` → `projects` → `project_versions`, `project_sources`. Projects carry a generated `key` (slug) and technology tags. Deleting a client with projects is refused; deleting a project is a soft delete and requires `confirm=true`.
 
-Reserved for Part 2 (tables exist, no write paths yet): `agents`, `agent_commands`, `analysis_runs`, `analysis_findings`, `test_runs`, `test_results`, `artifacts`, `screenshots`, `videos`, `documents`, `reports`, `approvals`, `portal_links`, `ai_conversations`, `jobs`.
+Reserved for later phases (tables exist, no write paths yet): `test_runs`, `test_suites`, `test_results`, `artifacts`, `documents`, `document_versions`, `reports`, `report_versions`, `approvals`, `approval_events`, `client_portals`, `portal_accesses`, `ai_usage`, `ai_provider_configs`, `sync_records`, `sync_conflicts`, `workflows`, `workflow_steps`.
+
+Used today: `agents`, `agent_pairings`, `agent_folders` (Phase 03) and `analysis_runs`, `analysis_findings` (Phase 04).
 
 `jobs` is used in Part 1 as the durable queue: `type`, `status`, `payload`, `idempotency_key` (unique per organization), `attempts`, `max_attempts`, `progress`, `error_code`, `error_message`, timestamps.
 

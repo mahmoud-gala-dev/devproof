@@ -7,6 +7,7 @@ import { useI18n } from '../lib/i18n';
 import { formatDateTime } from '../lib/utils';
 import type { ActivityRow, Paginated, ProjectDetail } from '../lib/types';
 import { ProjectForm } from '../components/projects/ProjectForm';
+import { AnalysisPanel } from '../components/projects/AnalysisPanel';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -191,7 +192,7 @@ export function ProjectDetailPage(): JSX.Element {
         </TabsContent>
 
         <TabsContent value="analysis">
-          <Part2Tab title={t('nav.analyzer')} description={t('part2.body')} />
+          <AnalysisPanel projectId={data.id} />
         </TabsContent>
         <TabsContent value="testing">
           <Part2Tab title={t('nav.qa')} description={t('part2.body')} />
