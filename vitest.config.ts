@@ -5,7 +5,7 @@ const pkg = (name: string) => path.resolve(__dirname, 'packages', name, 'src', '
 
 export default defineConfig({
   test: {
-    include: ['packages/*/test/**/*.test.ts', 'apps/api-server/test/**/*.test.ts'],
+    include: ['packages/*/test/**/*.test.ts', 'apps/api-server/test/**/*.test.ts', 'apps/client-portal/test/**/*.test.tsx'],
     environment: 'node',
     testTimeout: 60_000,
     hookTimeout: 60_000,

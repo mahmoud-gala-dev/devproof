@@ -42,6 +42,10 @@ button.ghost { background: transparent; border: 1px solid var(--border); color: 
 .error { color: #f87171; font-size: 13px; margin: 0; }
 footer { max-width: 1080px; margin: 0 auto; padding: 24px; border-top: 1px solid var(--border); width: 100%; }
 [dir='rtl'] body, [dir='rtl'] .portal-shell { font-family: 'Cairo', system-ui, sans-serif; }
+/* Every Latin run inside an Arabic page is isolated so the surrounding
+   right-to-left paragraph cannot reorder it or move its punctuation. */
+.portal-shell bdi { unicode-bidi: isolate; }
+.portal-shell bdi[dir='ltr'] { unicode-bidi: isolate; direction: ltr; }
 @media (max-width: 640px) {
   h1 { font-size: 24px; }
   .hero-inner { padding: 28px 18px 20px; }
