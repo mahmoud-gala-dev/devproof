@@ -62,6 +62,17 @@ const capturePayload = z
     viewport: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).strict(),
     fullPage: z.boolean().default(true),
     selector: z.string().max(400).nullable().default(null),
+    auth: z
+      .object({
+        loginPath: z.string().max(400).default('/'),
+        email: z.string().min(1).max(320),
+        password: z.string().min(1).max(320),
+        emailSelector: z.string().max(400).optional(),
+        passwordSelector: z.string().max(400).optional(),
+        submitSelector: z.string().max(400).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

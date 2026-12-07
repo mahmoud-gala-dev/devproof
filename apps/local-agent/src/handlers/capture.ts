@@ -14,6 +14,7 @@ export const screenshotHandler: JobHandler = {
       viewport: { width: number; height: number };
       fullPage?: boolean;
       selector?: string | null;
+      auth?: { loginPath?: string; email: string; password: string; emailSelector?: string; passwordSelector?: string; submitSelector?: string } | null;
     };
     context.log(`capturing ${payload.viewport.width}x${payload.viewport.height} of ${payload.baseUrl}`);
     const shot = await captureScreenshot({
@@ -23,6 +24,7 @@ export const screenshotHandler: JobHandler = {
       viewport: payload.viewport,
       fullPage: payload.fullPage ?? true,
       selector: payload.selector ?? null,
+      auth: payload.auth ?? null,
     });
     if (shot.status === 'BLOCKED') {
       return {

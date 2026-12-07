@@ -11,6 +11,8 @@ export interface ScreenshotOptions {
   selector?: string | null;
   waitMs?: number;
   timeoutMs?: number;
+  /** Optional sign-in so an authenticated page is captured, not the login wall. */
+  auth?: { loginPath?: string; email: string; password: string; emailSelector?: string; passwordSelector?: string; submitSelector?: string } | null;
 }
 
 export interface ScreenshotResult {
@@ -42,6 +44,17 @@ export async function captureScreenshot(options: ScreenshotOptions): Promise<Scr
   try {
     const context = await browser.newContext({ viewport: options.viewport });
     const page = await context.newPage();
+    if (options.auth) {
+      const loginUrl = new URL(options.auth.loginPath ?? '/', options.url).toString();
+      const submitSelector = options.auth.submitSelector ?? 'button[type=submit]';
+      await page.goto(loginUrl, { waitUntil: 'networkidle', timeout: options.timeoutMs ?? 30_000 });
+      await page.waitForSelector(submitSelector, { state: 'visible', timeout: options.timeoutMs ?? 30_000 });
+      await page.fill(options.auth.emailSelector ?? 'input[type=email], input[name=email]', options.auth.email);
+      await page.fill(options.auth.passwordSelector ?? 'input[type=password], input[name=password]', options.auth.password);
+      await page.click(submitSelector);
+      await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+      await page.waitForTimeout(1500);
+    }
     try {
       await page.goto(options.url, { waitUntil: 'networkidle', timeout: options.timeoutMs ?? 30_000 });
     } catch (error) {
