@@ -26,6 +26,7 @@ interface NavItem {
   labelKey: string;
   icon: ComponentType<{ className?: string }>;
   part2?: boolean;
+  done?: boolean;
 }
 
 const sections: Array<{ titleKey: string; items: NavItem[] }> = [
@@ -40,19 +41,19 @@ const sections: Array<{ titleKey: string; items: NavItem[] }> = [
   {
     titleKey: 'nav.section.automation',
     items: [
-      { to: '/analyzer', labelKey: 'nav.analyzer', icon: Boxes, part2: true },
-      { to: '/qa', labelKey: 'nav.qa', icon: FlaskConical, part2: true },
-      { to: '/demo-studio', labelKey: 'nav.demoStudio', icon: Video, part2: true },
+      { to: '/analyzer', done: true, labelKey: 'nav.analyzer', icon: Boxes, part2: true },
+      { to: '/qa', done: true, labelKey: 'nav.qa', icon: FlaskConical, part2: true },
+      { to: '/demo-studio', done: true, labelKey: 'nav.demoStudio', icon: Video, part2: true },
       { to: '/agents', labelKey: 'nav.agents', icon: MonitorSmartphone },
     ],
   },
   {
     titleKey: 'nav.section.delivery',
     items: [
-      { to: '/documentation', labelKey: 'nav.documentation', icon: FileText, part2: true },
-      { to: '/reports', labelKey: 'nav.reports', icon: FileText, part2: true },
+      { to: '/documentation', done: true, labelKey: 'nav.documentation', icon: FileText, part2: true },
+      { to: '/reports', done: true, labelKey: 'nav.reports', icon: FileText, part2: true },
       { to: '/ai', labelKey: 'nav.ai', icon: Sparkles, part2: true },
-      { to: '/approvals', labelKey: 'nav.approvals', icon: ShieldCheck, part2: true },
+      { to: '/approvals', done: true, labelKey: 'nav.approvals', icon: ShieldCheck, part2: true },
       { to: '/portals', labelKey: 'nav.portals', icon: Bot, part2: true },
     ],
   },
@@ -131,7 +132,7 @@ export function Sidebar(): JSX.Element {
                 >
                   <item.icon className="h-4 w-4 shrink-0" />
                   <span className="flex-1 truncate">{t(item.labelKey)}</span>
-                  {item.part2 ? (
+                  {item.part2 && !item.done ? (
                     <Badge tone="neutral" className="shrink-0 px-1.5 text-[9px]">
                       {t('common.part2')}
                     </Badge>
@@ -143,7 +144,7 @@ export function Sidebar(): JSX.Element {
         </nav>
 
         <div className="border-t border-border/70 px-4 py-3 text-[10px] text-muted-foreground">
-          <p>Phase 01-03 · Part 1 of 2</p>
+          <p>Phase 09 · Part 2 in progress</p>
         </div>
       </aside>
     </>

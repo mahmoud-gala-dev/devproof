@@ -7,6 +7,7 @@ import type { AnalysisService } from '@devproof/project-analyzer';
 import type { TestRunService } from '@devproof/qa-engine';
 import type { DocumentationService } from '@devproof/documentation';
 import type { ReportService } from '@devproof/reporting';
+import type { ApprovalService } from '@devproof/approvals';
 import type { ArtifactStore } from '@devproof/storage';
 import type { Env } from './env.js';
 
@@ -23,6 +24,7 @@ export interface Services {
   tests: TestRunService;
   documentation: DocumentationService;
   reports: ReportService;
+  approvals: ApprovalService;
 }
 
 declare module 'fastify' {

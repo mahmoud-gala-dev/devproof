@@ -13,6 +13,7 @@
   "dependencies": {
     "@devproof/agent-control": "workspace:*",
     "@devproof/agent-protocol": "workspace:*",
+    "@devproof/approvals": "workspace:*",
     "@devproof/authentication": "workspace:*",
     "@devproof/database": "workspace:*",
     "@devproof/documentation": "workspace:*",
