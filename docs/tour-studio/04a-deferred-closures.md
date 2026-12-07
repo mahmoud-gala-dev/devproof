@@ -12,17 +12,19 @@ Same branch as phase 4 (`feat/tour-studio-phase-4`), stacked on phase 3. Nothing
 | Scan status in the tours list | The tours list header shows the latest scan run's status, page count and element count, or "no scan yet". | `apps/dashboard/src/pages/Tours.tsx` (`data-testid="scan-state"`) |
 | Scanner `probeInteractions` click loop | `ScannerPage.probe` on the interface, `ScanOptions.probeInteractions` / `maxProbes`, the crawl clicks safe controls only (buttons, links, inputs, summaries; never a destructive one) and records `{name, selector, outcome, detail}` with `outcome` in `dialog | navigated | changed | no-change`. The Playwright adapter clicks, dismisses a dialog, goes back after a navigation, and the local agent passes the flag through and reports how many probes ran. | `packages/tour-scanner/test/scanner.test.ts` +5 |
 
+## Closed in the browser
+
+| Item | How | Result |
+| --- | --- | --- |
+| Drag with a real pointer | `apps/dashboard/scripts/tour-editor-browser-check.mjs` serves the built dashboard, stubs `/api/v1/**` at the network layer, opens `/tours/tour-1` in headless Chrome and drags the first step onto the second with `mouse.move` / `mouse.down` / six `mouse.move` steps / `mouse.up`. | the order really changed: `[Start here, Your numbers, Export]` became `[Your numbers, Start here, Export]`, the badge read "Unsaved changes", no page errors, screenshot written |
+| The editor page in a real browser | the same script | `/downloads/tour-editor-browser.png`, 1440x1100, the steps, the preview, the inspector and the version history all rendered |
+
+The harness runs with `node apps/dashboard/scripts/tour-editor-browser-check.mjs` and exits
+non-zero when the order did not change, so it cannot pass by accident. It needs a built
+dashboard, Chrome, and `playwright-core`, which the scanner already depends on: no new
+dependency was added. It proves the page and the drag in a browser; it does not prove the API,
+because the API is stubbed.
+
 ## Not closed
 
-- **Dragging with a real pointer is still unverified.** dnd-kit's pointer and
-  keyboard sensors do not activate in jsdom: `PointerEvent` is not implemented,
-  layout is zero and the sensor never leaves its pending state, so a test that
-  dispatched the full sequence reported no move. The honest fix is a real browser
-  driving the editor page, which is the next item below; a jsdom test that
-  asserted a move would have been a test of nothing.
-- **The editor page has not been opened in a real browser and has no
-  screenshot.** Chrome is present in this environment (`/usr/bin/google-chrome`)
-  and `playwright-core` ships with the scanner, so the remaining work is a harness
-  that serves the built dashboard and stubs `/api/v1/**`, not a new dependency.
-  That harness is not in this branch.
 - Per-step screenshot and audio attachment (phase 5 owns audio).
