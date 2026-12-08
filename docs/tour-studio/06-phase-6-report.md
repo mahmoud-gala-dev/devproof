@@ -66,3 +66,21 @@ the player's START and COMPLETE on top of its own, doubling every run in the ana
   shows the prefix only, revoke flips the row to Revoked, no page errors. Screenshot:
   `/downloads/tour-keys.png`. Three jsdom tests cover the same card, including that it refuses an
   origin without a scheme.
+
+## Decisions taken while building this slice
+
+**Where the sandbox base URL lives.** The spec leaves it open between a
+`projects.sandbox_base_url` column and a `project_sources` row of kind `PUBLIC_WEBSITE`
+labelled sandbox. This branch takes neither yet, on purpose: the SDK runs *inside* the
+customer's page, so "sandbox" is not a URL the SDK navigates to, it is a promise about which
+environment the recorded evidence came from. Writing the column now would fix a meaning
+before the recorded mode exists to use it. The next slice decides it together with the
+replay page, and this report is where the choice gets recorded.
+
+**A key's mode is not the tour's mode.** `tour_keys.mode` exists because the schema needs
+it, but the config answers with the *publication's* mode, which is what the spec requires:
+the same version can be published live to one portal and recorded to another.
+
+**A denial carries no CORS header.** A refused origin gets a 403 and no
+`access-control-allow-origin`, so the browser blocks the body and the SDK only sees the
+status it needs for a typed refusal. An allowed origin gets the exact echo, never `*`.
