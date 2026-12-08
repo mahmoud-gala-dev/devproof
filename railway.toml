@@ -1,0 +1,14 @@
+# Railway deployment settings for DevProof. The image is one container with the
+# API, the dashboard build and nginx in front of both; see deploy/Dockerfile.app
+# and docs/DEPLOY-RAILWAY.md. These values override the service settings for a
+# deployment; they do not write back to the dashboard.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "deploy/Dockerfile.app"
+
+[deploy]
+healthcheckPath = "/health/ready"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10
