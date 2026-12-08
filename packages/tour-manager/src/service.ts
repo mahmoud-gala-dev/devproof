@@ -174,6 +174,31 @@ export class TourService {
     return { status: row.status as TourValidationStatus, at: row.finishedAt ?? row.createdAt };
   }
 
+  /** The validation history of one version, newest first, for the checks screen. */
+  async validations(
+    organizationId: string,
+    versionId: string,
+  ): Promise<{ items: Array<{ id: string; status: string; contentHash: string | null; checks: Array<Record<string, unknown>>; reason: string | null; finishedAt: Date | null; createdAt: Date }> }> {
+    await this.assertVersion(organizationId, versionId);
+    const rows = await this.db
+      .select()
+      .from(tourValidations)
+      .where(eq(tourValidations.tourVersionId, versionId))
+      .orderBy(desc(tourValidations.createdAt))
+      .limit(20);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        contentHash: row.contentHash,
+        checks: row.checks,
+        reason: row.reason,
+        finishedAt: row.finishedAt,
+        createdAt: row.createdAt,
+      })),
+    };
+  }
+
   /**
    * Whether a version may be published, and if not, why. Three conditions, in the
    * order the spec fixes them: a validation exists, it passed, and it ran against

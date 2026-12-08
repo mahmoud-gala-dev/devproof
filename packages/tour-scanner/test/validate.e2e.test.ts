@@ -165,4 +165,62 @@ maybe('validating a tour against the fixture app in Chrome', () => {
       await opened.close();
     }
   }, 180_000);
+
+  it('runs the nine checks on a ten-step tour well inside the 90 second budget', async () => {
+    const targets = [
+      { route: '/', selector: '#danger' },
+      { route: '/', selector: '[data-testid="open-menu"]' },
+      { route: '/', selector: 'a[href="/pricing"]' },
+      { route: '/', selector: 'a[href="/docs"]' },
+      { route: '/', selector: 'a[href="/dashboard"]' },
+      { route: '/', selector: 'h1' },
+      { route: '/pricing', selector: 'button[aria-label="Show plans"]' },
+      { route: '/pricing', selector: 'table' },
+      { route: '/pricing', selector: 'table th:first-child' },
+      { route: '/pricing', selector: 'h1' },
+    ];
+    const tenSteps: ValidationStep[] = targets.map((target, index) => ({
+      position: index + 1,
+      route: target.route,
+      selector: { primary: target.selector },
+      stability: 'stable',
+      generatedForProjectVersionId: 'v1',
+    }));
+    const tenInput: ValidationInput = { ...input, steps: tenSteps };
+
+    const started = Date.now();
+    const opened = await openValidationPage(chrome!, origin, tenInput.desktop, {
+      bundlePath: playerBundle,
+      defaultLocale: 'en',
+      steps: tenSteps.map((step) => ({
+        id: `s${step.position}`,
+        position: step.position,
+        kind: 'EXPLAIN',
+        route: step.route,
+        selector: { primary: step.selector.primary, fallbacks: [] },
+        title: { en: `Step ${step.position}` },
+        description: { en: 'A short line of tooltip text for the check.' },
+        tooltipPosition: 'bottom',
+        spotlight: {},
+        durationMs: 0,
+        expectedAction: null,
+      })),
+    });
+    let checks;
+    try {
+      checks = await runChecks(opened.handle, tenInput);
+    } finally {
+      await opened.close();
+    }
+    const elapsedMs = Date.now() - started;
+
+    const byId = Object.fromEntries(checks.map((check) => [check.id, check]));
+    expect(byId['tooltips-visible']!.status, byId['tooltips-visible']!.detail).toBe('PASSED');
+    expect(byId['mobile-layout']!.status, byId['mobile-layout']!.detail).toBe('PASSED');
+    expect(byId['targets-exist']!.status).toBe('PASSED');
+    expect(summarize(checks).status).toBe('PASSED');
+    // The spec's budget for a ten-step tour. The measured number goes in the report.
+    expect(elapsedMs).toBeLessThan(90_000);
+    console.log(`ten-step validation took ${Math.round(elapsedMs / 100) / 10}s`);
+  }, 180_000);
 });

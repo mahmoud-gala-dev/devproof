@@ -124,6 +124,20 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
     },
   );
 
+  /** The checks a version has run, newest first. The screen reads this. */
+  app.get(
+    '/tour-versions/:versionId/validations',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'The validation history of a version', params: versionParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return app.services.tours.validations(auth.organizationId, versionId);
+    },
+  );
+
   /**
    * Record what a validation run concluded. The row keeps the hash the run checked,
    * which is what the publish gate compares against the version later.
