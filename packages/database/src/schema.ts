@@ -1155,6 +1155,8 @@ export const tourValidations = pgTable(
     jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'set null' }),
     agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
     status: text('status').notNull(),
+    /** The tour content this run checked. Publishing compares it with the version. */
+    contentHash: text('content_hash'),
     checks: jsonb('checks').$type<Array<Record<string, unknown>>>().notNull().default([]),
     reason: text('reason'),
     startedAt: timestamp('started_at', { withTimezone: true }),

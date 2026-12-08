@@ -19,7 +19,7 @@ import { createCloudJobRunner } from '../../workflows/cloud-jobs.js';
 import { previewGeneration } from '../../workflows/tour-jobs.js';
 import { TourValidationError } from '@devproof/tour-manager';
 import { requireCapability } from '../../plugins/auth.js';
-import { badRequest } from '../../errors.js';
+import { badRequest, conflict } from '../../errors.js';
 
 const projectParams = z.object({ projectId: z.string().uuid() });
 const keyParams = z.object({ projectId: z.string().uuid(), keyId: z.string().uuid() });
@@ -30,6 +30,9 @@ const createKeyBody = z
   })
   .strict();
 const versionParams = z.object({ versionId: z.string().uuid() });
+const publishBody = z
+  .object({ portalId: z.string().uuid(), approvalId: z.string().uuid(), mode: z.enum(['LIVE', 'SANDBOX', 'RECORDED']).optional() })
+  .strict();
 
 /** A tour that breaks the model's rules is a 400 with the issues attached, not a 500. */
 async function withIssues<T>(run: () => Promise<T>): Promise<T> {
@@ -117,6 +120,45 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
         userAgent: request.headers['user-agent'] ?? null,
       });
       return reply.status(201).send(created);
+    },
+  );
+
+  /** Why this version may not be published yet, without publishing anything. */
+  app.get(
+    '/tour-versions/:versionId/publish-gate',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'Whether a version may be published, and why not', params: versionParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const gate = await app.services.tours.publishGate(auth.organizationId, versionId);
+      return gate.ok ? { publishable: true, validationId: gate.validationId } : { publishable: false, code: gate.code, reason: gate.message };
+    },
+  );
+
+  /**
+   * Publish a validated version to a client portal. Three refusals, each a 409 with
+   * its own code: not validated, not PASSED at this content hash, or no approval
+   * covering the same hash.
+   */
+  app.post(
+    '/tour-versions/:versionId/publish',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Publish a validated version to a client portal', params: versionParams, body: publishBody },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const body = request.body as z.infer<typeof publishBody>;
+      const result = await app.services.tours.publish(auth.organizationId, versionId, body);
+      if ('ok' in result) {
+        if (result.code === 'PORTAL_NOT_FOUND') throw badRequest(result.message);
+        throw conflict(result.message);
+      }
+      return reply.status(201).send({ publicationId: result.publicationId });
     },
   );
 

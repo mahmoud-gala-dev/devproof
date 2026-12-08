@@ -8,10 +8,13 @@ import {
   tourScanRuns,
   tourSteps,
   tourValidations,
+  tourPublications,
+  clientPortals,
+  approvals,
   tourVersions,
   tours,
 } from '@devproof/database';
-import type { TourKind, TourStatus, TourValidationStatus, TourVersionStatus } from '@devproof/shared-types';
+import type { TourKind, TourMode, TourStatus, TourValidationStatus, TourVersionStatus } from '@devproof/shared-types';
 import type { CreateTourInput, RecordScanRunInput, ReplaceTourStepsInput, UpdateTourInput } from '@devproof/shared-validation';
 import {
   contentHash,
@@ -25,6 +28,8 @@ import {
 } from '@devproof/tour-core';
 import { ActivityService, ConflictError, NotFoundError, inTransaction } from '@devproof/project-manager';
 import type {
+  PublishGate,
+  PublishRefusal,
   RecordNarrationInput,
   TourBranchView,
   TourDetail,
@@ -167,6 +172,135 @@ export class TourService {
       .limit(1);
     if (!row) return null;
     return { status: row.status as TourValidationStatus, at: row.finishedAt ?? row.createdAt };
+  }
+
+  /**
+   * Whether a version may be published, and if not, why. Three conditions, in the
+   * order the spec fixes them: a validation exists, it passed, and it ran against
+   * exactly the content this version holds now.
+   */
+  async publishGate(organizationId: string, versionId: string): Promise<PublishGate> {
+    const { version } = await this.assertVersion(organizationId, versionId);
+    const [validation] = await this.db
+      .select()
+      .from(tourValidations)
+      .where(eq(tourValidations.tourVersionId, versionId))
+      .orderBy(desc(tourValidations.createdAt))
+      .limit(1);
+
+    if (!validation) {
+      return { ok: false, code: 'NOT_VALIDATED', message: 'This version has never been validated, so it cannot be published.' };
+    }
+    if (validation.status !== 'PASSED') {
+      return {
+        ok: false,
+        code: 'NOT_PASSED',
+        message: `The latest validation of this version is ${validation.status}, not PASSED.`,
+      };
+    }
+    if (!validation.contentHash) {
+      return {
+        ok: false,
+        code: 'NOT_BOUND',
+        message: 'The latest validation is not bound to a content hash, so it cannot vouch for this version. Validate it again.',
+      };
+    }
+    if (validation.contentHash !== version.contentHash) {
+      return {
+        ok: false,
+        code: 'HASH_CHANGED',
+        message: 'The tour changed after it was validated. Validate it again before publishing.',
+      };
+    }
+    return { ok: true, validationId: validation.id };
+  }
+
+  /** Records a validation run. The hash is what makes the result bindable later. */
+  async recordValidation(input: {
+    organizationId: string;
+    versionId: string;
+    status: TourValidationStatus;
+    contentHash: string | null;
+    checks: Array<Record<string, unknown>>;
+    reason: string | null;
+    jobId?: string | null;
+    agentId?: string | null;
+    startedAt?: Date | null;
+    finishedAt?: Date | null;
+  }): Promise<{ id: string }> {
+    const { version } = await this.assertVersion(input.organizationId, input.versionId);
+    const [row] = await this.db
+      .insert(tourValidations)
+      .values({
+        organizationId: input.organizationId,
+        tourVersionId: version.id,
+        jobId: input.jobId ?? null,
+        agentId: input.agentId ?? null,
+        status: input.status,
+        contentHash: input.contentHash,
+        checks: input.checks,
+        reason: input.reason,
+        startedAt: input.startedAt ?? null,
+        finishedAt: input.finishedAt ?? null,
+      })
+      .returning({ id: tourValidations.id });
+    return { id: row!.id };
+  }
+
+  /**
+   * Publishes a version to a client portal. The approval must be approved, live,
+   * and bound to this version's current content hash: an approval for other
+   * content is not an approval for this.
+   */
+  async publish(
+    organizationId: string,
+    versionId: string,
+    input: { portalId: string; approvalId: string; mode?: TourMode },
+  ): Promise<{ publicationId: string } | PublishRefusal> {
+    const gate = await this.publishGate(organizationId, versionId);
+    if (!gate.ok) return gate;
+
+    const { version } = await this.assertVersion(organizationId, versionId);
+    const [portal] = await this.db
+      .select()
+      .from(clientPortals)
+      .where(and(eq(clientPortals.id, input.portalId), eq(clientPortals.organizationId, organizationId)))
+      .limit(1);
+    if (!portal) return { ok: false, code: 'PORTAL_NOT_FOUND', message: 'That portal is not part of this organization.' };
+
+    const [approval] = await this.db
+      .select()
+      .from(approvals)
+      .where(and(eq(approvals.id, input.approvalId), eq(approvals.organizationId, organizationId)))
+      .limit(1);
+    if (!approval) return { ok: false, code: 'APPROVAL_NOT_FOUND', message: 'That approval does not exist.' };
+    if (approval.status !== 'APPROVED') {
+      return { ok: false, code: 'NOT_APPROVED', message: `The approval is ${approval.status}, not APPROVED.` };
+    }
+    if (approval.expiresAt.getTime() <= Date.now()) {
+      return { ok: false, code: 'APPROVAL_EXPIRED', message: 'The approval has expired.' };
+    }
+    if (!approval.contentHashes.includes(version.contentHash)) {
+      return { ok: false, code: 'APPROVAL_HASH_MISMATCH', message: 'The approval does not cover this version content.' };
+    }
+
+    const [publication] = await this.db
+      .insert(tourPublications)
+      .values({
+        organizationId,
+        tourVersionId: version.id,
+        portalId: portal.id,
+        approvalId: approval.id,
+        mode: input.mode ?? 'LIVE',
+      })
+      .onConflictDoUpdate({
+        target: [tourPublications.tourVersionId, tourPublications.portalId],
+        set: { approvalId: approval.id, mode: input.mode ?? 'LIVE', publishedAt: new Date(), revokedAt: null },
+      })
+      .returning({ id: tourPublications.id });
+
+    await this.db.update(tourVersions).set({ status: 'PUBLISHED' }).where(eq(tourVersions.id, version.id));
+    return { publicationId: publication!.id };
   }
 
   private async versionView(row: typeof tourVersions.$inferSelect): Promise<TourVersionView> {

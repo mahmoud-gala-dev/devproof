@@ -1,0 +1,295 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { schema, tourPublications, tourVersions } from '@devproof/database';
+import { authHeaders, createTestContext, type TestContext } from './helpers.js';
+
+let ctx: TestContext;
+let projectId: string;
+let tourId: string;
+let versionId: string;
+let portalId: string;
+let contentHash = '';
+
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+
+async function validation(status: string, hash: string | null) {
+  await ctx.handle.db.insert(schema.tourValidations).values({
+    organizationId: ctx.orgId,
+    tourVersionId: versionId,
+    status,
+    contentHash: hash,
+    checks: [{ id: 'targets-exist', status: 'PASSED', detail: 'ok' }],
+    reason: null,
+  });
+}
+
+async function publish(approvalId?: string) {
+  return ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/tour-versions/${versionId}/publish`,
+    headers: authHeaders(ctx.ownerCookie),
+    payload: { portalId, approvalId: approvalId ?? '00000000-0000-4000-8000-000000000000' },
+  });
+}
+
+async function approvedApproval(hashes: string[]): Promise<string> {
+  const created = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/projects/${projectId}/approvals`,
+    headers: authHeaders(ctx.ownerCookie),
+    payload: { operation: 'PUBLISH_TOUR', description: 'Publish the tour to the client', contentHashes: hashes, requestingModule: 'tours' },
+  });
+  expect([200, 201]).toContain(created.statusCode);
+  const id = created.json().id;
+  const approved = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/approvals/${id}/approve`,
+    headers: authHeaders(ctx.ownerCookie),
+    payload: { comment: 'Publish it' },
+  });
+  expect(approved.statusCode).toBe(200);
+  return id;
+}
+
+beforeAll(async () => {
+  ctx = await createTestContext();
+  const client = await ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/clients',
+    headers: authHeaders(ctx.ownerCookie),
+    payload: { name: 'Nile Retail', company: 'Nile LLC' },
+  });
+  const project = await ctx.app.inject({
+    method: 'POST',
+    url: '/api/v1/projects',
+    headers: authHeaders(ctx.ownerCookie),
+    payload: {
+      name: 'Shopfront',
+      type: 'WEB_APP',
+      clientId: client.json().id,
+      sources: [{ kind: 'PUBLIC_WEBSITE', locator: 'https://app.example.test' }],
+    },
+  });
+  projectId = project.json().id;
+
+  const version = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/projects/${projectId}/versions`,
+    headers: authHeaders(ctx.ownerCookie),
+    payload: { label: 'v1', notes: 'first build' },
+  });
+  expect(version.statusCode).toBe(201);
+
+  const tour = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/projects/${projectId}/tours`,
+    headers: authHeaders(ctx.ownerCookie),
+    payload: {
+      name: 'Welcome tour',
+      kind: 'CUSTOMER',
+      defaultLocale: 'en',
+      steps: [
+        {
+          position: 1,
+          kind: 'EXPLAIN',
+          route: '/',
+          selector: { primary: '#hero', fallbacks: [] },
+          title: { en: 'Welcome', ar: 'أهلاً' },
+          description: { en: 'The home page', ar: 'الصفحة الرئيسية' },
+        },
+      ],
+    },
+  });
+  expect(tour.statusCode).toBe(201);
+  tourId = tour.json().tour.id;
+
+  const [row] = await ctx.handle.db.select().from(tourVersions).where(eq(tourVersions.tourId, tourId));
+  versionId = row!.id;
+  contentHash = row!.contentHash;
+
+  const portal = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/projects/${projectId}/portals`,
+    headers: authHeaders(ctx.ownerCookie),
+    payload: { title: 'Shopfront delivery', companyName: 'Nile Retail', locale: 'en' },
+  });
+  expect([200, 201]).toContain(portal.statusCode);
+  portalId = portal.json().id;
+});
+
+afterAll(async () => {
+  await ctx.app.close();
+  await ctx.handle.close();
+});
+
+describe('the publish gate', () => {
+  it('refuses a version that was never validated', async () => {
+    const gate = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/tour-versions/${versionId}/publish-gate`,
+      headers: authHeaders(ctx.ownerCookie),
+    });
+    expect(gate.statusCode).toBe(200);
+    expect(gate.json()).toMatchObject({ publishable: false, code: 'NOT_VALIDATED' });
+
+    const refused = await publish();
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.message).toContain('never been validated');
+  });
+
+  it('refuses a version whose latest validation failed', async () => {
+    await validation('FAILED', contentHash);
+    const refused = await publish();
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.message).toContain('FAILED');
+  });
+
+  it('refuses a version validated at a different content hash', async () => {
+    await validation('PASSED', HASH_A);
+    const refused = await publish();
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.message).toContain('changed after it was validated');
+  });
+
+  it('refuses a validation that is not bound to any hash', async () => {
+    await validation('PASSED', null);
+    const refused = await publish();
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.message).toContain('not bound to a content hash');
+  });
+
+  it('refuses when no approval covers this content, then publishes once one does', async () => {
+    await validation('PASSED', contentHash);
+
+    const withoutApproval = await publish();
+    expect(withoutApproval.statusCode).toBe(409);
+    expect(withoutApproval.json().error.message).toContain('approval');
+
+    const approvalId = await approvedApproval([HASH_B]);
+    const wrongHash = await publish(approvalId);
+    expect(wrongHash.statusCode).toBe(409);
+    expect(wrongHash.json().error.message).toContain('does not cover');
+
+    const goodApproval = await approvedApproval([contentHash]);
+    const published = await publish(goodApproval);
+    expect(published.statusCode).toBe(201);
+    expect(published.json().publicationId).toBeTruthy();
+
+    const rows = await ctx.handle.db
+      .select()
+      .from(tourPublications)
+      .where(and(eq(tourPublications.tourVersionId, versionId), eq(tourPublications.portalId, portalId)));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.approvalId).toBe(goodApproval);
+    expect(rows[0]!.mode).toBe('LIVE');
+  });
+
+  it('refuses again after the tour is edited, until it is validated at the new hash', async () => {
+    // A fresh draft, so the edit is allowed and the earlier publication is not involved.
+    const draft = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tours/${tourId}/versions`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { notes: 'second draft' },
+    });
+    expect([200, 201]).toContain(draft.statusCode);
+    const draftVersionId = draft.json().version.id ?? draft.json().versionId;
+    const [before] = await ctx.handle.db.select().from(tourVersions).where(eq(tourVersions.id, draftVersionId));
+
+    await ctx.handle.db.insert(schema.tourValidations).values({
+      organizationId: ctx.orgId,
+      tourVersionId: draftVersionId,
+      status: 'PASSED',
+      contentHash: before!.contentHash,
+      checks: [{ id: 'targets-exist', status: 'PASSED', detail: 'ok' }],
+      reason: null,
+    });
+    const approvalId = await approvedApproval([before!.contentHash]);
+    const firstPublish = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${draftVersionId}/publish`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { portalId, approvalId },
+    });
+    expect(firstPublish.statusCode).toBe(201);
+
+    // Editing the published version is refused by the model, so the draft path above
+    // is the one that can change; here a third draft proves the hash gate itself.
+    const third = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tours/${tourId}/versions`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { notes: 'third draft' },
+    });
+    const thirdVersionId = third.json().version.id ?? third.json().versionId;
+    const [thirdRow] = await ctx.handle.db.select().from(tourVersions).where(eq(tourVersions.id, thirdVersionId));
+
+    await ctx.handle.db.insert(schema.tourValidations).values({
+      organizationId: ctx.orgId,
+      tourVersionId: thirdVersionId,
+      status: 'PASSED',
+      contentHash: thirdRow!.contentHash,
+      checks: [{ id: 'targets-exist', status: 'PASSED', detail: 'ok' }],
+      reason: null,
+    });
+
+    const edited = await ctx.app.inject({
+      method: 'PUT',
+      url: `/api/v1/tour-versions/${thirdVersionId}/steps`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: {
+        steps: [
+          {
+            position: 1,
+            kind: 'EXPLAIN',
+            route: '/',
+            selector: { primary: '#hero-2', fallbacks: [] },
+            title: { en: 'Welcome again', ar: 'أهلاً تاني' },
+            description: { en: 'The home page', ar: 'الصفحة الرئيسية' },
+          },
+        ],
+        branches: [],
+        expectedContentHash: thirdRow!.contentHash,
+      },
+    });
+    expect([200, 201]).toContain(edited.statusCode);
+
+    const [afterEdit] = await ctx.handle.db.select().from(tourVersions).where(eq(tourVersions.id, thirdVersionId));
+    expect(afterEdit!.contentHash).not.toBe(thirdRow!.contentHash);
+
+    const gate = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/tour-versions/${thirdVersionId}/publish-gate`,
+      headers: authHeaders(ctx.ownerCookie),
+    });
+    expect(gate.json()).toMatchObject({ publishable: false, code: 'HASH_CHANGED' });
+
+    const staleApproval = await approvedApproval([thirdRow!.contentHash]);
+    const refused = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${thirdVersionId}/publish`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { portalId, approvalId: staleApproval },
+    });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.message).toContain('changed after it was validated');
+
+    await ctx.handle.db.insert(schema.tourValidations).values({
+      organizationId: ctx.orgId,
+      tourVersionId: thirdVersionId,
+      status: 'PASSED',
+      contentHash: afterEdit!.contentHash,
+      checks: [{ id: 'targets-exist', status: 'PASSED', detail: 'ok' }],
+      reason: null,
+    });
+    const freshApproval = await approvedApproval([afterEdit!.contentHash]);
+    const published = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${thirdVersionId}/publish`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { portalId, approvalId: freshApproval },
+    });
+    expect(published.statusCode).toBe(201);
+  });
+});
