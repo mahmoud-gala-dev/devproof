@@ -24,6 +24,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const argOf = (flag, fallback) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : fallback);
 const out = argOf('--out', '/downloads/portal-tour.png');
 const token = 'tok_test_1234567890';
+const arabicToken = 'tok_test_arabic_1234';
 
 const payload = {
   portal: {
@@ -69,6 +70,9 @@ const server = createServer(async (request, response) => {
     response.end(JSON.stringify(body));
   };
   if (url.pathname === `/api/portal/${token}`) return json(payload);
+  if (url.pathname === `/api/portal/${arabicToken}`) return json({ ...payload, portal: { ...payload.portal, id: 'portal-ar', locale: 'ar' } });
+  if (url.pathname === `/api/portal/${arabicToken}/tours`) return json(tours);
+  if (url.pathname === `/api/portal/${arabicToken}/tours/tour-1/config`) return json(config);
   if (url.pathname === `/api/portal/${token}/tours`) return json(tours);
   if (url.pathname === `/api/portal/${token}/tours/tour-1/config`) return json(config);
   if (url.pathname === `/api/portal/${token}/tours/tour-1/sessions`) return json({ sessionId: 's-1', versionId: 'version-2' }, 201);
@@ -123,6 +127,25 @@ try {
   await page.click('[data-testid="portal-tour-close"]');
   await page.waitForSelector('[data-testid="portal-tours"]', { timeout: 10_000 });
   await page.screenshot({ path: out, fullPage: true });
+
+  // Both directions at phone width, with the language switch actually working.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const toggle = page.locator('header button').first();
+  await toggle.click();
+  await page.waitForFunction(() => document.documentElement.dir === 'rtl', { timeout: 10_000 });
+  report.arabicDir = await page.evaluate(() => document.documentElement.dir);
+  report.arabicSection = (await page.locator('[data-testid="portal-tours"]').innerText()).replace(/\s+/g, ' ').trim();
+  report.arabicScreenshot = out.replace(/\.png$/, '-ar-390.png');
+  await page.screenshot({ path: report.arabicScreenshot, fullPage: true });
+
+  // A portal whose own language is Arabic opens in Arabic, before anyone touches the switch.
+  const arabicPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  arabicPage.on('pageerror', (error) => pageErrors.push(String(error)));
+  await arabicPage.goto(`${base}/p/${arabicToken}`, { waitUntil: 'networkidle' });
+  await arabicPage.waitForSelector('[data-testid="portal-tours"]', { timeout: 20_000 });
+  report.defaultLocaleDir = await arabicPage.evaluate(() => document.documentElement.dir);
+  report.defaultLocaleSection = (await arabicPage.locator('[data-testid="portal-tours"]').innerText()).replace(/\s+/g, ' ').trim();
+  await arabicPage.close();
 } finally {
   await browser.close();
   server.close();
@@ -130,5 +153,9 @@ try {
 
 console.log(JSON.stringify(report, null, 2));
 if (!report.sectionVisible || !report.playerOpened || !report.finished || report.pageErrors.length > 0) process.exitCode = 1;
+if (report.arabicDir !== 'rtl') process.exitCode = 1;
+if (report.defaultLocaleDir !== 'rtl') process.exitCode = 1;
+if (!report.defaultLocaleSection || !report.defaultLocaleSection.includes('جولات')) process.exitCode = 1;
+if (!report.arabicSection || !report.arabicSection.includes('جولات')) process.exitCode = 1;
 // rgba(...) with an alpha below 1 lets the portal page show through the player.
 if (!report.overlayBackground || report.overlayBackground.startsWith('rgba')) process.exitCode = 1;

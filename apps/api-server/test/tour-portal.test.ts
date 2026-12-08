@@ -281,6 +281,17 @@ describe('the client portal', () => {
     expect(keys).not.toContain('accessId');
     expect(row!.completed).toBe(true);
     expect(row!.stepsSeen).toBe(2);
+
+    // The event rows are just as bare: a type, a step, a time and the step index.
+    const events = await ctx.handle.db.select().from(schema.tourEvents).where(eq(schema.tourEvents.sessionId, row!.id));
+    expect(events).toHaveLength(3);
+    for (const event of events) {
+      const eventKeys = Object.keys(event);
+      expect(eventKeys).not.toContain('ip');
+      expect(eventKeys).not.toContain('userAgent');
+      expect(eventKeys).not.toContain('accessId');
+      expect(Object.keys(event.meta)).toEqual(['stepIndex']);
+    }
   });
 
   it('answers a revoked publication with 404 and keeps serving nothing', async () => {
@@ -299,8 +310,10 @@ describe('the client portal', () => {
     });
     expect(revoked.statusCode).toBe(204);
 
+    // The very next request sees the revocation: neither route may be cached by a proxy.
     const tours = await ctx.app.inject({ method: 'GET', url: `/api/portal/${token}/tours` });
     expect(tours.json().tours).toHaveLength(0);
+    expect(tours.headers['cache-control']).toBe('no-store');
     const config = await ctx.app.inject({ method: 'GET', url: `/api/portal/${token}/tours/${tourId}/config` });
     expect(config.statusCode).toBe(404);
   });
@@ -320,6 +333,13 @@ describe('analytics', () => {
     expect(body.completionRate).toBe(0.5);
     expect(body.perStep).toHaveLength(2);
     expect(body.failedInteractions).toBe(0);
+    expect(typeof body.averageDurationMs).toBe('number');
+    // Per-step abandonment comes from the incomplete session's stepsSeen (2 of 2 steps):
+    // nobody stopped after step 1, one session stopped after step 2.
+    expect(body.perStep.map((step: { position: number; abandoned: number }) => [step.position, step.abandoned])).toEqual([
+      [0, 0],
+      [1, 1],
+    ]);
   });
 
   it('answers a null completion rate for a tour nobody started', async () => {
@@ -351,5 +371,27 @@ describe('analytics', () => {
     });
     expect(analytics.statusCode).toBe(200);
     expect(analytics.json()).toMatchObject({ starts: 0, completions: 0, completionRate: null, averageDurationMs: null, failedInteractions: 0 });
+  });
+});
+
+describe('a tour edited after its approval', () => {
+  it('stops being served until it is approved and published again', async () => {
+    // Publish again: the previous test revoked the publication.
+    const live = await submit('LIVE');
+    expect(live.statusCode).toBe(201);
+    await approve(live.json().approval.id);
+    const published = await publish(live.json().approval.id, 'LIVE');
+    expect(published.statusCode).toBe(201);
+
+    const listed = await ctx.app.inject({ method: 'GET', url: `/api/portal/${token}/tours` });
+    expect(listed.json().tours).toHaveLength(1);
+
+    // The content changed, so the approval no longer covers what the portal would serve.
+    await ctx.handle.db.update(tourVersions).set({ contentHash: 'b'.repeat(64) }).where(eq(tourVersions.id, versionId));
+
+    const afterEdit = await ctx.app.inject({ method: 'GET', url: `/api/portal/${token}/tours` });
+    expect(afterEdit.json().tours).toHaveLength(0);
+    const config = await ctx.app.inject({ method: 'GET', url: `/api/portal/${token}/tours/${tourId}/config` });
+    expect(config.statusCode).toBe(404);
   });
 });
