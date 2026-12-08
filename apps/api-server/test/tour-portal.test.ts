@@ -243,6 +243,34 @@ describe('the client portal', () => {
     expect(events.json().accepted).toBe(3);
   });
 
+  it('stops accepting events past the per-session cap', async () => {
+    const started = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/portal/${token}/tours/${tourId}/sessions`,
+      payload: { clientSessionId: 'client-session-cap', locale: 'en', deviceClass: 'desktop' },
+    });
+    expect(started.statusCode).toBe(201);
+
+    const batch = Array.from({ length: 50 }, (_, index) => ({ type: 'STEP_VIEW', stepId: null, stepIndex: index % 2, at: Date.now() }));
+    for (let sent = 0; sent < 500; sent += batch.length) {
+      const accepted = await ctx.app.inject({
+        method: 'POST',
+        url: `/api/portal/${token}/tour-sessions/events`,
+        payload: { sessionId: 'client-session-cap', events: batch },
+      });
+      expect(accepted.statusCode).toBe(202);
+    }
+
+    const refused = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/portal/${token}/tour-sessions/events`,
+      payload: { sessionId: 'client-session-cap', events: batch.slice(0, 1) },
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().error.message).toMatch(/as much as it may/i);
+  });
+
+
   it('keeps no address, user-agent string or access id on the session row', async () => {
     const [row] = await ctx.handle.db.select().from(tourSessions).where(eq(tourSessions.clientSessionId, 'client-session-1'));
     expect(row).toBeTruthy();
@@ -287,9 +315,9 @@ describe('analytics', () => {
     });
     expect(analytics.statusCode).toBe(200);
     const body = analytics.json();
-    expect(body.starts).toBe(1);
+    expect(body.starts).toBe(2);
     expect(body.completions).toBe(1);
-    expect(body.completionRate).toBe(1);
+    expect(body.completionRate).toBe(0.5);
     expect(body.perStep).toHaveLength(2);
     expect(body.failedInteractions).toBe(0);
   });
