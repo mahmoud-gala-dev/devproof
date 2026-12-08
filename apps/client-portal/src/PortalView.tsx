@@ -50,14 +50,14 @@ export function PortalView({
   payload,
   lang,
   onToggleLang,
-  tours,
-  onOpenTour,
+  tours = [],
+  onOpenTour = () => undefined,
 }: {
   payload: PortalPayload;
   lang: Lang;
   onToggleLang: () => void;
-  tours: PortalTour[];
-  onOpenTour: (tour: PortalTour) => void;
+  tours?: PortalTour[];
+  onOpenTour?: (tour: PortalTour) => void;
 }): JSX.Element {
   const copy = COPY[lang];
   const accent = payload.portal.accentColor;
@@ -127,7 +127,9 @@ export function PortalView({
                   style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}
                 >
                   <div>
-                    <strong>{tour.name}</strong>
+                    <strong>
+                      <bdi dir="ltr">{tour.name}</bdi>
+                    </strong>
                     <p className="muted" style={{ margin: 0, fontSize: 13 }}>
                       {tour.mode === 'RECORDED' ? copy.recording : copy.live} · {tour.stepCount} {copy.steps}
                     </p>
