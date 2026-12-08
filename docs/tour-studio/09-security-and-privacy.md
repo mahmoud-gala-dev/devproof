@@ -52,3 +52,26 @@ ignore.
   like something else. The validation engine reports what it saw; it does not certify the app.
 - A recorded demo is a recording. It cannot be treated as evidence that the live app behaves the
   same way today, which is why the banner is permanent and the mode is stored per publication.
+
+## Recordings: internal by default (owner's rule, 2 Dec)
+
+The owner set four rules for recordings and for anything a client can reach. They are acceptance
+criteria for phases 7 and 8, not preferences:
+
+1. **Internal by default.** A recording is visible to the organization that made it and to nobody
+   else. It reaches a client only through an explicit publish action the user takes, with the
+   approval that publish already requires. There is no default-share path, no "anyone with the link"
+   fallback, and no automatic publication when a recording is created.
+2. **A dead link returns nothing.** A portal link that is expired, revoked, or bound to a
+   publication that was revoked must not return the recording file, its bytes, or a signed URL to
+   it. The test for this is part of the phase: an expired token and a revoked publication each get
+   their own case, and each asserts that no recording content comes back.
+3. **A full preview before publish.** The user can watch the whole recording before publishing it,
+   in the same view that publishes it, and the publish action says which recording and which
+   version it will expose.
+4. **The report states the limits of redaction.** What the build verifies is that password field
+   values and elements marked for redaction do not appear in a recording. It does **not** verify
+   that everything else on the page is safe: visible text, images, avatars, customer names, order
+   numbers and anything else the page happened to render are captured as they were, and may be
+   sensitive. Every phase report that touches recordings says this plainly, and the publish screen
+   says it too, before the user approves.

@@ -69,3 +69,11 @@ and an input step types a disposable `validation@example.test`.
   spec's acceptance criterion 4 turns on.
 - **Provenance over assumption.** Fragility and staleness are judged only from what the step
   records. Missing provenance is SKIPPED with its reason, which the summary carries into the report.
+
+## Added after this slice
+
+The owner added four rules for recordings and publishing on 2 Dec (see
+`09-security-and-privacy.md`, "Recordings: internal by default"): internal by default, a dead
+portal link returns nothing, a full preview before publish, and a report that says what redaction
+does and does not cover. None of them is implemented yet; they land with the phase 8 portal work,
+and the phase 7 publish gate must not open a recording to a client before they do.
