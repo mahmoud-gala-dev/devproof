@@ -110,6 +110,17 @@ function payloadFor(apiPath) {
         },
       ],
     };
+  if (apiPath === '/projects/project-1/tour-scans') return { items: [] };
+  if (apiPath === '/projects/project-1/tour-keys') return { items: [] };
+  if (apiPath.startsWith('/projects/project-1/tours/generation-preview'))
+    return {
+      ready: false,
+      code: 'NO_SCAN',
+      reason: 'No scan recorded for this project yet.',
+      scan: { scanRunId: null, baseUrl: null, status: null, pageCount: 0, elementCount: 0, trimmed: false, pages: [] },
+      provider: null,
+      estimate: { inputTokens: 0, outputTokens: 0, costUsd: 0, pricingKnown: false, basis: 'No scan' },
+    };
   if (apiPath === '/tours/tour-1')
     return {
       tour: { id: 'tour-1', key: 'onboarding', name: 'Onboarding', kind: 'CUSTOMER', status: 'ACTIVE', defaultLocale: 'en', projectId: 'project-1', projectVersionId: 'version-1' },
@@ -162,6 +173,8 @@ try {
   // Live mode: choosing a portal is enough, no preview is required.
   await page.selectOption('[data-testid="publish-portal"]', 'portal-1');
   report.liveButtonDisabled = await page.locator('[data-testid="publish-request"]').isDisabled();
+  report.liveScreenshot = out.replace(/\.png$/, '-live.png');
+  await page.locator('[data-testid="tour-publish-card"]').screenshot({ path: report.liveScreenshot });
 
   // Recorded mode: the publish request stays closed until the recording is drawn.
   await page.selectOption('[data-testid="publish-mode"]', 'RECORDED');
