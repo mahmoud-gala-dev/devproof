@@ -12,3 +12,5 @@ test-results/
 playwright-report/
 *.log
 .DS_Store
+deploy/seed-data/*
+!deploy/seed-data/.gitkeep

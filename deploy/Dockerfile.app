@@ -19,6 +19,8 @@ COPY packages ./packages
 COPY apps ./apps
 RUN pnpm install --frozen-lockfile
 RUN pnpm -r --if-present build
+# The portal is served under /p/, so its asset URLs have to carry that base.
+RUN cd apps/client-portal && pnpm exec vite build --base=/p/
 
 FROM node:22-slim AS runtime
 RUN apt-get update \
@@ -36,6 +38,7 @@ WORKDIR /app
 COPY --from=build /app /app
 COPY deploy/nginx-app.conf /etc/nginx/conf.d/default.conf
 COPY deploy/entrypoint.sh /usr/local/bin/devproof-entrypoint.sh
+COPY deploy/seed-data /app/seed-data
 RUN chmod +x /usr/local/bin/devproof-entrypoint.sh && mkdir -p /app/data/artifacts
 
 # The data directory is a volume mount at /app/data (PGlite files under pg/,

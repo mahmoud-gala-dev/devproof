@@ -37,6 +37,15 @@ wait_for_api() {
   '
 }
 
+# A prepared data directory (the preview database with its real validation runs and
+# the published tour) is imported once, while the volume is still empty.
+if [ -d /app/seed-data/pg ] && [ -z "$(ls -A /app/data/pg 2>/dev/null)" ]; then
+  echo "importing the prepared preview database"
+  mkdir -p /app/data/pg "${ARTIFACT_ROOT:-/app/data/artifacts}"
+  cp -a /app/seed-data/pg/. /app/data/pg/
+  if [ -d /app/seed-data/artifacts ]; then cp -a /app/seed-data/artifacts/. "${ARTIFACT_ROOT:-/app/data/artifacts}/"; fi
+fi
+
 # First boot only. The seed creates the organization and the owner login and skips
 # itself when that user already exists. It runs before the API because PGlite holds
 # the data directory for one process at a time.

@@ -135,3 +135,29 @@ Verified locally before this file was written, on Node 22.23 with pnpm 10.34.9:
 Not verified, because the environment had no Docker daemon and no Railway
 account: the image build itself, nginx serving the dashboard inside the
 container, and the volume mount. The first deploy is where those get exercised.
+
+## Deploying from the CLI (what actually worked)
+
+`railway up` from the CLI does not pick up `railway.toml` on its own: the first
+attempt built with Railpack and failed. Set the service instance once, then
+deploy:
+
+- `dockerfilePath=deploy/Dockerfile.app`
+- `healthcheckPath=/health/ready`, `healthcheckTimeout=300`
+- `restartPolicyType=ON_FAILURE`, `restartPolicyMaxRetries=10`
+- service target port **8080** (nginx), volume mounted at `/app/data`
+
+## The client portal on the same origin
+
+`deploy/Dockerfile.app` builds `apps/client-portal` a second time with
+`vite build --base=/p/`, and nginx serves that build under `/p/`, so a delivery
+link such as `/p/<token>` runs on the same origin as the `/api/portal/...` calls
+it makes. One container serves the dashboard, the portal and the API.
+
+## Importing a prepared data directory
+
+The image can carry a ready PGlite directory. Put it at `deploy/seed-data/pg`
+(with `deploy/seed-data/artifacts` next to it) before `railway up`; the
+entrypoint copies it onto the volume the first time the volume is empty, then the
+seed skips itself because the owner already exists. The directory is ignored by
+git: a database with real runs travels with the deploy, not with the repository.
