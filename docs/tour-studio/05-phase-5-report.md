@@ -84,3 +84,21 @@ Added after the server side, on the same branch.
 
 - **The narration bar's buttons cannot be clicked while the tour is running.** Playwright's hit test reports Driver's overlay path intercepting the pointer even with the bar portalled to `body` at `z-index: 2147483000` against Driver's `1000000000`. The controls render at a real size and are visible; the click path is a defect, not a passing case. The browser test asserts size and presence and says so in a comment. Fix: render the controls inside the Driver popover footer instead of a floating bar.
 - **The editor has no narration UI yet** — per-step script per locale, generate / preview / regenerate, and the stale badge. The API and the stale computation exist; the screen does not.
+
+## Client side, second pass: the controls work, and the editor speaks
+
+- **The narration bar's dead buttons are fixed.** The controls now render inside the Driver popover (the host creates a `data-dp-narration-slot` row above the footer and the player portals React into it), so Driver's overlay is no longer in front of them. The browser case now clicks them for real: speed 1.25 reaches `playbackRate`, mute sets `muted` and pauses, unmuting plays again.
+- **The editor has a narration screen.** `StepInspector` gained a script field per locale (`narrationScript[locale]`), and a new `NarrationPanel` shows the state for the step and locale being edited: Recorded / Out of date / Not recorded / No script, with Play and Generate (or Generate again). Generation is refused while the draft has unsaved edits, because the audio is made from the saved script, and the panel says so. A server with no speech key answers `BLOCKED`, and the panel repeats that instead of claiming audio was queued.
+- `playerConfig` now points narration at the artifact route the API actually serves, `/api/v1/artifacts/:id/file`.
+
+### Numbers
+
+- `npx vitest run apps/dashboard` — 4 files, 22 passed (6 of them new: five on the panel's states and gating, one on the per-locale script field).
+- `npx vitest run packages/tour-manager apps/api-server` — 14 files, 128 passed.
+- `npx vitest run packages/tour-player` — 3 files, 28 passed, including the two real-Chrome narration cases.
+- `apps/dashboard` production build: clean.
+- Browser harness `apps/dashboard/scripts/tour-editor-browser-check.mjs` against the built dashboard: drag reorder still changes the order, and the narration panel reports `state: ready`, the saved script in the field, `generateDisabled: true` with the dirty hint while the draft is unsaved, Play enabled, no page errors. Screenshot: `/downloads/tour-narration-editor.png`.
+
+### Still open
+
+- **Published tours have no public audio URL.** The API has no public tour route yet, so the player is fed the authenticated artifact URL; that works in the dashboard preview and will not work for an end user on their own site. It needs the public delivery route that phases 6-7 own, and this report does not claim it works.

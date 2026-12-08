@@ -80,6 +80,20 @@ export function StepInspector({ step, locale, onLocaleChange, onChange }: StepIn
       </label>
 
       <label className="block text-xs font-medium">
+        {t('editor.narrationScript', { locale })}
+        <textarea
+          className="mt-1 w-full rounded-md border bg-background p-2 text-sm"
+          rows={3}
+          value={step.narrationScript?.[locale] ?? ''}
+          placeholder={t('editor.narrationScriptHint')}
+          onChange={(event) =>
+            onChange({ narrationScript: { ...(step.narrationScript ?? {}), [locale]: event.target.value } })
+          }
+          data-testid="inspector-narration-script"
+        />
+      </label>
+
+      <label className="block text-xs font-medium">
         {t('editor.route')}
         <input
           className="mt-1 w-full rounded-md border bg-background p-2 text-sm"

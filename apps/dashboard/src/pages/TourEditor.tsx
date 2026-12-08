@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TourEditor as TourEditorState } from '@devproof/tour-core/editor';
 import type { TourStepInput } from '@devproof/tour-core/player';
 import { ArrowLeft, Redo2, RotateCcw, Save, Undo2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { useI18n } from '../lib/i18n';
@@ -11,6 +11,7 @@ import { Badge } from '../components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { ErrorState, LoadingBlock } from '../components/ui/states';
 import { PreviewPane } from '../components/tour/PreviewPane';
+import { NarrationPanel, type NarrationState } from '../components/tour/NarrationPanel';
 import { StepInspector } from '../components/tour/StepInspector';
 import { StepList } from '../components/tour/StepList';
 
@@ -19,6 +20,14 @@ interface TourDetailResponse {
   version: { id: string; versionNumber: number; status: string; contentHash: string; projectVersionLabel: string | null };
   steps: Array<TourStepInput & { id: string }>;
   branches: Array<{ fromStepId: string; toStepId: string; condition: Record<string, unknown> }>;
+}
+
+interface NarrationRow extends NarrationState {
+  stepId: string;
+  position: number;
+  locale: string;
+  stale: boolean;
+  artifactId: string | null;
 }
 
 interface VersionRow {
@@ -55,6 +64,8 @@ export function TourEditorPage(): JSX.Element {
   const [conflict, setConflict] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [narrationMessage, setNarrationMessage] = useState<string | null>(null);
+  const previewRef = useRef<HTMLAudioElement | null>(null);
 
   const detail = useQuery<TourDetailResponse>({
     queryKey: ['tour', tourId, version],
@@ -69,6 +80,31 @@ export function TourEditorPage(): JSX.Element {
   });
 
   const loaded = detail.data;
+
+  const narrations = useQuery<{ items: NarrationRow[] }>({
+    queryKey: ['narrations', loaded?.version.id],
+    queryFn: () => api.get<{ items: NarrationRow[] }>(`/tour-versions/${loaded!.version.id}/narrations`),
+    enabled: Boolean(loaded?.version.id),
+  });
+
+  const narrate = useMutation({
+    mutationFn: (input: { versionId: string; locale: 'en' | 'ar'; stepId: string }) =>
+      api.post<{ job: { status: string } }>(`/projects/${loaded!.tour.projectId}/tours/${tourId}/narrate`, {
+        versionId: input.versionId,
+        locales: [input.locale],
+        voice: 'alloy',
+        speed: 1,
+        model: 'tts-1',
+        stepIds: [input.stepId],
+      }),
+    onSuccess: (result) => {
+      // A server without a speech key answers BLOCKED; saying "queued" there would
+      // promise audio that will never arrive.
+      setNarrationMessage(result.job?.status === 'BLOCKED' ? t('narration.blocked') : t('narration.queued'));
+      void queryClient.invalidateQueries({ queryKey: ['narrations', loaded?.version.id] });
+    },
+    onError: (error: unknown) => setNarrationMessage(error instanceof Error ? error.message : 'The narration request failed.'),
+  });
   const editor = useMemo(() => {
     if (!loaded) return null;
     return new TourEditorState({ steps: loaded.steps.map((step) => ({ ...step })), branches: [] }, loaded.version.contentHash);
@@ -235,6 +271,35 @@ export function TourEditorPage(): JSX.Element {
                 rerender();
               }}
             />
+            <div className="mt-4 border-t pt-3">
+              <h4 className="mb-2 text-sm font-medium">{t('narration.title')}</h4>
+              <NarrationPanel
+                script={current?.narrationScript?.[locale] ?? ''}
+                locale={locale}
+                narration={
+                  narrations.data?.items.find((item) => item.stepId === (current as { id?: string } | null)?.id && item.locale === locale) ?? null
+                }
+                dirty={state.dirty}
+                busy={narrate.isPending}
+                message={narrationMessage}
+                onGenerate={() => {
+                  const stepId = (current as { id?: string } | null)?.id;
+                  if (!stepId) return;
+                  setNarrationMessage(null);
+                  narrate.mutate({ versionId: loaded.version.id, locale, stepId });
+                }}
+                onPreview={() => {
+                  const item = narrations.data?.items.find(
+                    (entry) => entry.stepId === (current as { id?: string } | null)?.id && entry.locale === locale,
+                  );
+                  if (!item?.artifactId) return;
+                  previewRef.current?.pause();
+                  const audio = new Audio(`/api/v1/artifacts/${item.artifactId}/file`);
+                  previewRef.current = audio;
+                  void audio.play().catch(() => setNarrationMessage(t('narration.hintStale')));
+                }}
+              />
+            </div>
           </CardContent>
         </Card>
       </div>

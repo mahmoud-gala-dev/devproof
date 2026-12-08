@@ -825,7 +825,7 @@ export class TourService {
     for (const item of narration.items) {
       if (item.stale || !item.artifactId) continue;
       const list = byStep.get(item.stepId) ?? [];
-      list.push({ locale: item.locale, url: `/api/v1/artifacts/${item.artifactId}/content` });
+      list.push({ locale: item.locale, url: `/api/v1/artifacts/${item.artifactId}/file` });
       byStep.set(item.stepId, list);
     }
     return {

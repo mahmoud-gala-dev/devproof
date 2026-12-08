@@ -204,15 +204,19 @@ maybe('tour player in Chrome', () => {
     expect(first.time).toBeGreaterThan(0);
     expect(first.paused).toBe(false);
 
-    // The controls are on screen during the tour. Their behaviour is covered by the
-    // unit tests; the click path through Driver's overlay is a known defect, so this
-    // case asserts size and presence instead of pretending a click succeeded.
-    for (const selector of ['[data-dp-narration]', '[data-dp-narration-mute]', '[data-dp-narration-speed="0.75"]', '[data-dp-narration-speed="1"]', '[data-dp-narration-speed="1.25"]']) {
-      const box = await page.locator(selector).boundingBox();
-      expect(box, `${selector} should be on screen`).not.toBeNull();
-      expect(box!.width).toBeGreaterThan(20);
-      expect(box!.height).toBeGreaterThan(20);
-    }
+    // The controls live inside the popover, so Driver's overlay is not in the way.
+    await page.locator('[data-dp-narration-speed="1.25"]').click();
+    expect(await page.locator('[data-dp-audio]').evaluate((node) => (node as HTMLAudioElement).playbackRate)).toBe(1.25);
+
+    await page.locator('[data-dp-narration-mute]').click();
+    expect(await page.locator('[data-dp-audio]').evaluate((node) => (node as HTMLAudioElement).muted)).toBe(true);
+    expect(await page.locator('[data-dp-audio]').evaluate((node) => (node as HTMLAudioElement).paused)).toBe(true);
+
+    await page.locator('[data-dp-narration-mute]').click();
+    await page.waitForFunction(() => {
+      const audio = document.querySelector('[data-dp-audio]') as HTMLAudioElement | null;
+      return !!audio && !audio.muted && !audio.paused;
+    }, { timeout: 10_000 });
   });
 
   it('a narration clip that cannot load warns and never stops the tour reaching the last step', async () => {

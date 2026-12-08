@@ -32,29 +32,16 @@ const hidden: Record<string, string | number> = {
   border: 0,
 };
 
-const narrationBar: CSSProperties = {
-  position: 'fixed',
-  left: 12,
-  bottom: 12,
-  display: 'flex',
-  gap: 4,
-  alignItems: 'center',
-  // Above Driver's overlay (1e9) so the controls stay clickable during the tour.
-  zIndex: 2147483000,
-  background: 'rgba(17,24,39,0.9)',
-  borderRadius: 999,
-  padding: '4px 6px',
-};
-
 const narrationButton: CSSProperties = {
-  minWidth: 32,
+  minWidth: 34,
   minHeight: 28,
-  padding: '2px 8px',
-  border: '1px solid rgba(255,255,255,0.2)',
-  borderRadius: 999,
-  background: 'transparent',
-  color: '#f9fafb',
+  padding: '3px 9px',
+  border: '1px solid #d1d5db',
+  borderRadius: 6,
+  background: '#ffffff',
+  color: '#111827',
   fontSize: 12,
+  lineHeight: '18px',
   cursor: 'pointer',
 };
 
@@ -82,6 +69,7 @@ export function TourPlayer({
   const [muted, setMuted] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [audioWarning, setAudioWarning] = useState('');
+  const [narrationSlot, setNarrationSlot] = useState<HTMLElement | null>(null);
   const hasNarration = tour.steps.some((step) => (step.narration?.length ?? 0) > 0);
 
   useEffect(() => {
@@ -99,6 +87,7 @@ export function TourPlayer({
       onNext: () => void controllerRef.current?.next(),
       onPrevious: () => void controllerRef.current?.previous(),
       onSkip: () => void controllerRef.current?.skip(),
+      onNarrationSlot: (node) => setNarrationSlot(node),
     });
 
     const controller = createTourController(tour, {
@@ -156,6 +145,7 @@ export function TourPlayer({
       document.removeEventListener('visibilitychange', onVisibility);
       narrator.stop();
       narratorRef.current = null;
+      setNarrationSlot(null);
       unsubscribe();
       void controller.stop();
       controllerRef.current = null;
@@ -173,45 +163,45 @@ export function TourPlayer({
         {state.index + 1} / {state.total}
       </div>
       <audio ref={audioRef} data-dp-audio="" preload="auto" style={hidden} />
-      {showNarrationControls && hasNarration
+      {showNarrationControls && hasNarration && narrationSlot
         ? createPortal(
-            <div dir="ltr" style={narrationBar} data-dp-narration="">
-          <button
-            type="button"
-            style={narrationButton}
-            aria-pressed={muted}
-            data-dp-narration-mute=""
-            onClick={() => {
-              const next = !narratorRef.current?.muted();
-              narratorRef.current?.setMuted(next);
-              setMuted(next);
-              if (!next) narratorRef.current?.play(controllerRef.current?.current() ?? null, locale ?? tour.defaultLocale, tour.defaultLocale);
-            }}
-          >
-            {muted ? '🔇' : '🔊'}
-          </button>
-          {speeds.map((value) => (
-            <button
-              key={value}
-              type="button"
-              style={{ ...narrationButton, fontWeight: speed === value ? 700 : 400 }}
-              aria-pressed={speed === value}
-              data-dp-narration-speed={value}
-              onClick={() => {
-                narratorRef.current?.setSpeed(value);
-                setSpeed(value);
-              }}
-            >
-              {value}×
-            </button>
-          ))}
-          {audioWarning ? (
-            <span style={{ ...narrationButton, cursor: 'default', fontSize: 11, opacity: 0.8 }} data-dp-narration-warning="">
-              {audioWarning}
-            </span>
-          ) : null}
-            </div>,
-            document.body,
+            <>
+              <button
+                type="button"
+                style={narrationButton}
+                aria-pressed={muted}
+                data-dp-narration-mute=""
+                onClick={() => {
+                  const next = !narratorRef.current?.muted();
+                  narratorRef.current?.setMuted(next);
+                  setMuted(next);
+                  if (!next) narratorRef.current?.play(controllerRef.current?.current() ?? null, locale ?? tour.defaultLocale, tour.defaultLocale);
+                }}
+              >
+                {muted ? '🔇' : '🔊'}
+              </button>
+              {speeds.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  style={{ ...narrationButton, fontWeight: speed === value ? 700 : 400 }}
+                  aria-pressed={speed === value}
+                  data-dp-narration-speed={value}
+                  onClick={() => {
+                    narratorRef.current?.setSpeed(value);
+                    setSpeed(value);
+                  }}
+                >
+                  {value}×
+                </button>
+              ))}
+              {audioWarning ? (
+                <span style={{ ...narrationButton, border: 0, cursor: 'default', opacity: 0.75 }} data-dp-narration-warning="">
+                  {audioWarning}
+                </span>
+              ) : null}
+            </>,
+            narrationSlot,
           )
         : null}
     </div>
