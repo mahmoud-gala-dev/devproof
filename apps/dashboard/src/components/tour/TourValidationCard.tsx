@@ -41,7 +41,7 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
   const { t } = useI18n();
   const validations = useQuery({
     queryKey: ['tour-validations', versionId],
-    queryFn: () => api.get<{ items: ValidationRow[] }>(`/api/v1/tour-versions/${versionId}/validations`),
+    queryFn: () => api.get<{ items: ValidationRow[] }>(`/tour-versions/${versionId}/validations`),
     enabled: Boolean(versionId),
   });
 
@@ -50,11 +50,11 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
   const passes = latest?.checks.filter((check) => check.status === 'PASSED').length ?? 0;
 
   return (
-    <Card>
+    <Card data-testid="tour-validation">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center justify-between gap-2">
           <span>{t('tours.validation.title')}</span>
-          <Badge tone={latest ? tone(latest.status) : 'neutral'}>
+          <Badge tone={latest ? tone(latest.status) : 'neutral'} data-testid="validation-badge">
             {latest ? latest.status : t('tours.validation.notVerified')}
           </Badge>
         </CardTitle>
@@ -64,7 +64,9 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
         {validations.isError ? <ErrorState message={validations.error.message} onRetry={() => void validations.refetch()} /> : null}
 
         {!validations.isLoading && !latest ? (
-          <p className="text-sm text-muted-foreground">{t('tours.validation.none')}</p>
+          <p data-testid="validation-empty" className="text-sm text-muted-foreground">
+            {t('tours.validation.none')}
+          </p>
         ) : null}
 
         {latest ? (
@@ -81,7 +83,7 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
             </p>
 
             {stale ? (
-              <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
+              <p data-testid="validation-changed" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
                 {t('tours.validation.changed')}
               </p>
             ) : null}
@@ -99,7 +101,7 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
                 </thead>
                 <tbody>
                   {latest.checks.map((check) => (
-                    <tr key={check.id} className="border-b border-border/60 align-top">
+                    <tr key={check.id} data-testid={`validation-check-${check.id}`} className="border-b border-border/60 align-top">
                       <td className="p-2">
                         <span className="font-medium">{t(`tours.check.${check.id}`)}</span>
                         {check.position ? <span className="text-muted-foreground"> · {check.position}</span> : null}
