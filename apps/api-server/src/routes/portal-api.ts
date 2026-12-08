@@ -1,12 +1,31 @@
 import { z } from 'zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { accessState } from '@devproof/portal';
+import { TOUR_DEVICE_CLASSES, TOUR_EVENT_TYPES, TOUR_LOCALES } from '@devproof/shared-types';
 import type { AppInstance } from '../types.js';
 import { badRequest, notFound } from '../errors.js';
 
 const tokenParams = z.object({ token: z.string().min(10).max(200) });
 const fileParams = z.object({ token: z.string().min(10).max(200), fileId: z.string().uuid() });
 const unlockBody = z.object({ password: z.string().min(1).max(200) });
+const tourParams = z.object({ token: z.string().min(10).max(200), tourId: z.string().uuid() });
+const tourSessionParams = z.object({ token: z.string().min(10).max(200) });
+const startSessionBody = z
+  .object({
+    clientSessionId: z.string().min(1).max(200),
+    locale: z.enum(TOUR_LOCALES),
+    deviceClass: z.enum(TOUR_DEVICE_CLASSES).nullish(),
+  })
+  .strict();
+const tourEventSchema = z
+  .object({
+    type: z.enum(TOUR_EVENT_TYPES),
+    stepId: z.string().max(64).nullable(),
+    stepIndex: z.number().int().min(0).max(1000),
+    at: z.number().int().nonnegative(),
+  })
+  .strict();
+const tourEventsBody = z.object({ sessionId: z.string().min(1).max(200), events: z.array(tourEventSchema).min(1).max(50) }).strict();
 
 export const PORTAL_COOKIE = 'devproof_portal';
 
@@ -168,6 +187,108 @@ export async function portalApiRoutes(app: AppInstance): Promise<void> {
       const logo = await app.services.portals.logoForClient(resolved.portal);
       if (!logo) throw notFound('This portal has no logo');
       return reply.header('content-type', logo.mimeType).header('cache-control', 'public, max-age=600').send(logo.bytes);
+    },
+  );
+
+  /**
+   * One gate for every tour route below: the link must be live and unlocked before a
+   * client sees anything about a tour, exactly as it must be for a file.
+   */
+  async function openPortal(request: FastifyRequest, reply: FastifyReply, path: string) {
+    const { token } = request.params as { token: string };
+    const resolved = await app.services.portals.resolveToken(token);
+    if (!resolved) {
+      deny(reply, 'ACCESS_UNKNOWN', 404);
+      return null;
+    }
+    const decision = app.services.portals.decide(resolved.portal, resolved.access, new Date());
+    const passwordRequired = Boolean(resolved.portal.passwordHash) && !(await sessionSatisfied(request, resolved.portal.id));
+    const reason = decision.ok ? (passwordRequired ? 'PASSWORD_REQUIRED' : null) : decision.reason;
+    if (reason) {
+      await app.services.portals.recordVisit({
+        portalId: resolved.portal.id,
+        accessId: resolved.access.id,
+        outcome: 'DENIED',
+        reason,
+        path,
+        ip: request.ip,
+        userAgent: request.headers['user-agent'] ?? null,
+      });
+      deny(reply, reason, reason === 'PASSWORD_REQUIRED' ? 401 : 403);
+      return null;
+    }
+    return resolved.portal;
+  }
+
+  app.get(
+    '/:token/tours',
+    { schema: { tags: ['portal'], summary: 'The tours published to this portal', params: tourSessionParams } },
+    async (request, reply) => {
+      const portal = await openPortal(request, reply, `/${(request.params as { token: string }).token}/tours`);
+      if (!portal) return reply;
+      const items = await app.services.tourPortal.published(portal.id);
+      await app.services.portals.recordVisit({
+        portalId: portal.id,
+        outcome: 'GRANTED',
+        path: `/${(request.params as { token: string }).token}/tours`,
+        ip: request.ip,
+        userAgent: request.headers['user-agent'] ?? null,
+      });
+      reply.header('cache-control', 'no-store');
+      return { tours: items };
+    },
+  );
+
+  app.get(
+    '/:token/tours/:tourId/config',
+    { schema: { tags: ['portal'], summary: 'One published tour, as the player needs it', params: tourParams } },
+    async (request, reply) => {
+      const { token, tourId } = request.params as z.infer<typeof tourParams>;
+      const portal = await openPortal(request, reply, `/${token}/tours/${tourId}/config`);
+      if (!portal) return reply;
+      const config = await app.services.tourPortal.config(portal.id, tourId);
+      if (!config) throw notFound('This tour is not published to this portal');
+      reply.header('cache-control', 'no-store');
+      return config;
+    },
+  );
+
+  app.post(
+    '/:token/tours/:tourId/sessions',
+    { schema: { tags: ['portal'], summary: 'Start a tour session', params: tourParams, body: startSessionBody } },
+    async (request, reply) => {
+      const { token, tourId } = request.params as z.infer<typeof tourParams>;
+      const body = request.body as z.infer<typeof startSessionBody>;
+      const portal = await openPortal(request, reply, `/${token}/tours/${tourId}/sessions`);
+      if (!portal) return reply;
+      const started = await app.services.tourPortal.startSession({
+        portalId: portal.id,
+        tourId,
+        clientSessionId: body.clientSessionId,
+        locale: body.locale,
+        deviceClass: body.deviceClass ?? null,
+      });
+      if (!started) throw notFound('This tour is not published to this portal');
+      return reply.status(201).send(started);
+    },
+  );
+
+  app.post(
+    '/:token/tour-sessions/events',
+    { schema: { tags: ['portal'], summary: 'Record what the client did in a tour', params: tourSessionParams, body: tourEventsBody } },
+    async (request, reply) => {
+      const { token } = request.params as z.infer<typeof tourSessionParams>;
+      const body = request.body as z.infer<typeof tourEventsBody>;
+      const portal = await openPortal(request, reply, `/${token}/tour-sessions/events`);
+      if (!portal) return reply;
+      const result = await app.services.tourPortal.recordEvents({
+        portalId: portal.id,
+        clientSessionId: body.sessionId,
+        events: body.events,
+      });
+      if (result === 'UNKNOWN_SESSION') throw notFound('This session does not belong to this portal');
+      if (result === 'TOO_MANY_EVENTS') throw badRequest('This session has recorded as much as it may');
+      return reply.status(202).send(result);
     },
   );
 }

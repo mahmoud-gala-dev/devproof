@@ -34,6 +34,10 @@ const versionParams = z.object({ versionId: z.string().uuid() });
 const publishBody = z
   .object({ portalId: z.string().uuid(), approvalId: z.string().uuid(), mode: z.enum(['LIVE', 'SANDBOX', 'RECORDED']).optional() })
   .strict();
+const submitBody = z
+  .object({ portalId: z.string().uuid(), mode: z.enum(['LIVE', 'SANDBOX', 'RECORDED']).default('LIVE') })
+  .strict();
+const publicationParams = z.object({ publicationId: z.string().uuid() });
 
 /** A tour that breaks the model's rules is a 400 with the issues attached, not a 500. */
 async function withIssues<T>(run: () => Promise<T>): Promise<T> {
@@ -538,6 +542,95 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
           userAgent: request.headers['user-agent'] ?? null,
         }),
       );
+    },
+  );
+
+  /**
+   * Ask for the approval that publishing needs. The request is bound to the version's
+   * current content hash, so editing the tour afterwards voids it, and a recorded
+   * publication carries its own flag: showing the client a recording is a different
+   * disclosure from running the live application, and it is never assumed.
+   */
+  app.post(
+    '/tour-versions/:versionId/submit',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Request approval to publish a validated version', params: versionParams, body: submitBody },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const body = request.body as z.infer<typeof submitBody>;
+
+      const gate = await app.services.tours.publishGate(auth.organizationId, versionId);
+      if (!gate.ok) throw conflict(gate.message);
+
+      const detail = await app.services.tours.getVersion(auth.organizationId, versionId);
+      const portal = await app.services.portals.get(auth.organizationId, body.portalId);
+      if (!portal) throw badRequest('That portal is not part of this organization.');
+
+      const approval = await app.services.approvals.create({
+        organizationId: auth.organizationId,
+        projectId: detail.tour.projectId,
+        operation: 'PUBLISH_TOUR',
+        description: `Publish tour "${detail.tour.name}" v${detail.version.versionNumber} to ${portal.title} (${body.mode})`,
+        requestedChanges: {
+          tourVersionId: versionId,
+          portalId: body.portalId,
+          mode: body.mode,
+          // Only a request that says so may later publish the recording.
+          recording: body.mode === 'RECORDED',
+        },
+        contentHashes: [detail.version.contentHash],
+        requestingModule: 'tour-studio',
+        requestedBy: auth.userId,
+      });
+      return reply.status(201).send({ approval });
+    },
+  );
+
+  /** Where this version is published right now, revoked rows included. */
+  app.get(
+    '/tour-versions/:versionId/publications',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'The portals this version is published to', params: versionParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return { items: await app.services.tourPortal.publications(auth.organizationId, versionId) };
+    },
+  );
+
+  app.delete(
+    '/tour-publications/:publicationId',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Revoke a tour publication', params: publicationParams },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { publicationId } = request.params as z.infer<typeof publicationParams>;
+      const revoked = await app.services.tourPortal.revoke(auth.organizationId, publicationId);
+      if (!revoked) throw badRequest('That publication does not exist in this organization.');
+      return reply.status(204).send();
+    },
+  );
+
+  /** Numbers for one tour, each a count over stored sessions and events. */
+  app.get(
+    '/tours/:id/analytics',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'Starts, completions and per-step abandonment for a tour', params: idParamSchema },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { id } = request.params as z.infer<typeof idParamSchema>;
+      const analytics = await app.services.tourPortal.analytics(auth.organizationId, id);
+      if (!analytics) throw badRequest('That tour is not part of this organization.');
+      return analytics;
     },
   );
 

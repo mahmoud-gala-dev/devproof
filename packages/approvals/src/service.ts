@@ -10,6 +10,8 @@ export interface ApprovalView {
   projectId: string;
   operation: string;
   description: string;
+  /** What the request is about, e.g. which tour version and whether it includes a recording. */
+  requestedChanges: Record<string, unknown>;
   status: string;
   riskLevel: string;
   requestingModule: string;
@@ -82,6 +84,7 @@ export class ApprovalService {
       projectId: row.projectId,
       operation: row.operation,
       description: row.description,
+      requestedChanges: row.requestedChanges,
       status: row.status,
       riskLevel: row.riskLevel,
       requestingModule: row.requestingModule,
