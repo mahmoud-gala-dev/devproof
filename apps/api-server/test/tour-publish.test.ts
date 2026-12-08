@@ -292,4 +292,49 @@ describe('the publish gate', () => {
     });
     expect(published.statusCode).toBe(201);
   });
+
+  it('records a validation through the API and publishes on it, with no direct insert', async () => {
+    const draft = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tours/${tourId}/versions`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { notes: 'fourth draft' },
+    });
+    expect([200, 201]).toContain(draft.statusCode);
+    const draftVersionId = draft.json().version.id ?? draft.json().versionId;
+    const [row] = await ctx.handle.db.select().from(tourVersions).where(eq(tourVersions.id, draftVersionId));
+
+    const recorded = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${draftVersionId}/validations`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: {
+        status: 'PASSED',
+        contentHash: row!.contentHash,
+        checks: [
+          { id: 'targets-exist', status: 'PASSED', detail: '1 selector resolved on its route.' },
+          { id: 'tooltips-visible', status: 'BLOCKED', detail: 'The tour player was not mounted in this run.' },
+        ],
+        reason: '1 check(s) skipped: none',
+      },
+    });
+    expect(recorded.statusCode).toBe(201);
+
+    const [stored] = await ctx.handle.db
+      .select()
+      .from(schema.tourValidations)
+      .where(eq(schema.tourValidations.tourVersionId, draftVersionId));
+    expect(stored!.status).toBe('PASSED');
+    expect(stored!.contentHash).toBe(row!.contentHash);
+    expect((stored!.checks as Array<{ id: string }>)[1]!.id).toBe('tooltips-visible');
+
+    const approvalId = await approvedApproval([row!.contentHash]);
+    const published = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${draftVersionId}/publish`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { portalId, approvalId },
+    });
+    expect(published.statusCode).toBe(201);
+  });
 });

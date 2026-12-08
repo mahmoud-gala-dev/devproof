@@ -12,6 +12,7 @@ import {
   narrateTourSchema,
   idParamSchema,
   recordScanRunSchema,
+  recordValidationSchema,
   replaceTourStepsSchema,
   updateTourSchema,
 } from '@devproof/shared-validation';
@@ -120,6 +121,36 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
         userAgent: request.headers['user-agent'] ?? null,
       });
       return reply.status(201).send(created);
+    },
+  );
+
+  /**
+   * Record what a validation run concluded. The row keeps the hash the run checked,
+   * which is what the publish gate compares against the version later.
+   */
+  app.post(
+    '/tour-versions/:versionId/validations',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Record a validation run for a version', params: versionParams, body: recordValidationSchema },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const body = request.body as z.infer<typeof recordValidationSchema>;
+      const recorded = await app.services.tours.recordValidation({
+        organizationId: auth.organizationId,
+        versionId,
+        status: body.status,
+        contentHash: body.contentHash,
+        checks: body.checks as Array<Record<string, unknown>>,
+        reason: body.reason,
+        jobId: body.jobId ?? null,
+        agentId: body.agentId ?? null,
+        startedAt: body.startedAt ? new Date(body.startedAt) : null,
+        finishedAt: body.finishedAt ? new Date(body.finishedAt) : null,
+      });
+      return reply.status(201).send(recorded);
     },
   );
 

@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { TOUR_KINDS, TOUR_LOCALES, TOUR_SCAN_STATUSES, TOUR_STEP_KINDS, TOUR_TOOLTIP_POSITIONS } from '@devproof/shared-types';
+import {
+  TOUR_CHECK_STATUSES,
+  TOUR_KINDS,
+  TOUR_LOCALES,
+  TOUR_SCAN_STATUSES,
+  TOUR_STEP_KINDS,
+  TOUR_TOOLTIP_POSITIONS,
+  TOUR_VALIDATION_STATUSES,
+} from '@devproof/shared-types';
 import { trimmed, uuidSchema } from './common.js';
 
 /** Translatable text: a map of locale -> string. Empty maps are allowed per locale. */
@@ -121,6 +129,41 @@ export const narrateTourSchema = z
   })
   .strict();
 
+/**
+ * What a validation run reports. The hash is the tour content the run actually
+ * checked: publishing compares it with the version, so a result that does not
+ * name its content cannot be used to publish anything.
+ */
+export const recordValidationSchema = z
+  .object({
+    status: z.enum(TOUR_VALIDATION_STATUSES),
+    contentHash: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/, 'Send the content hash the run checked')
+      .nullable()
+      .default(null),
+    checks: z
+      .array(
+        z
+          .object({
+            id: z.string().trim().min(1).max(60),
+            status: z.enum(TOUR_CHECK_STATUSES),
+            detail: z.string().max(2000).default(''),
+            position: z.number().int().min(1).optional(),
+            selector: z.string().max(400).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20),
+    reason: z.string().trim().max(2000).nullable().default(null),
+    jobId: uuidSchema.optional(),
+    agentId: uuidSchema.optional(),
+    startedAt: z.string().datetime().optional(),
+    finishedAt: z.string().datetime().optional(),
+  })
+  .strict();
+
 export const generationPreviewSchema = z
   .object({
     kind: z.enum(TOUR_KINDS).optional(),
@@ -135,3 +178,4 @@ export type TourStepBody = z.infer<typeof tourStepSchema>;
 export type TourBranchBody = z.infer<typeof tourBranchSchema>;
 export type ReplaceTourStepsInput = z.infer<typeof replaceTourStepsSchema>;
 export type RecordScanRunInput = z.infer<typeof recordScanRunSchema>;
+export type RecordValidationInput = z.infer<typeof recordValidationSchema>;
