@@ -129,6 +129,9 @@ export function createClient(options: InitOptions): TourClient {
         void (async () =>
           render(tour, {
             onEvent: (event) => {
+              // START is the SDK's, and the end is reported through done(): forwarding
+              // the renderer's copies too would double every run in the analytics.
+              if (event.type === 'START' || event.type === 'COMPLETE' || event.type === 'SKIP') return;
               if (event.type === 'STEP_VIEW') stepsSeen += 1;
               emit(event.type, tour, event.stepIndex, event.stepId);
             },

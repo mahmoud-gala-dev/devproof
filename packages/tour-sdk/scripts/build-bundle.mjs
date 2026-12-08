@@ -1,4 +1,6 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 
@@ -15,6 +17,28 @@ await build({
   legalComments: 'none',
   logLevel: 'silent',
 });
+
+/**
+ * Driver's stylesheet. A page with no build step has nowhere to put a separate
+ * .css file, and without these rules the overlay has no z-index and covers the
+ * popover's own buttons, so the sheet travels inside the bundle.
+ */
+const requireFromPlayer = createRequire(path.resolve('../../packages/tour-player/package.json'));
+const driverCss = await readFile(requireFromPlayer.resolve('driver.js/dist/driver.css'), 'utf8');
+
+const injector = `
+;(function () {
+  if (typeof document === 'undefined') return;
+  var id = 'devproof-tour-styles';
+  if (document.getElementById(id)) return;
+  var style = document.createElement('style');
+  style.id = id;
+  style.textContent = ${JSON.stringify(driverCss)};
+  (document.head || document.documentElement).appendChild(style);
+})();
+`;
+
+await writeFile(outfile, (await readFile(outfile, 'utf8')) + injector);
 
 const bytes = await readFile(outfile);
 const gzipped = gzipSync(bytes).byteLength;
