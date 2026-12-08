@@ -284,6 +284,9 @@ importers:
       '@devproof/tour-scanner':
         specifier: workspace:*
         version: link:../../packages/tour-scanner
+      '@devproof/tour-sdk':
+        specifier: workspace:*
+        version: link:../../packages/tour-sdk
       '@devproof/tour-validator':
         specifier: workspace:*
         version: link:../../packages/tour-validator

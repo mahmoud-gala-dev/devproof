@@ -108,6 +108,12 @@ export interface ValidationPage {
   /** Description of whatever covers the element's centre point, or null when nothing does. */
   centerCoveredBy(selector: string): Promise<string | null>;
   act(step: ValidationStep): Promise<{ ok: boolean; detail: string }>;
+  /**
+   * Render this step's tooltip the way a real run would, so the two tooltip
+   * checks measure something that exists. A page that cannot mount the player
+   * says so instead of returning an empty box.
+   */
+  showTooltipFor(step: ValidationStep): Promise<{ ok: boolean; detail?: string }>;
   snapshot(): Promise<PageSnapshot>;
   setViewport(viewport: Viewport): Promise<void>;
 }

@@ -36,6 +36,8 @@ interface RouteState {
 
 interface Site {
   routes: Record<string, RouteState>;
+  /** When set, mounting the player fails with this detail. */
+  tooltipMissing?: string;
   act?: (step: ValidationStep) => { ok: boolean; detail: string };
   throwOn?: string;
 }
@@ -72,6 +74,15 @@ class FakePage implements ValidationPage {
 
   async centerCoveredBy(): Promise<string | null> {
     return this.route().covering ?? null;
+  }
+
+  async showTooltipFor(step: ValidationStep): Promise<{ ok: boolean; detail?: string }> {
+    const missing = this.site.tooltipMissing;
+    if (missing) return { ok: false, detail: missing };
+    const route = step.route;
+    if (!this.site.routes[route]) throw new Error(`No fixture route ${route}`);
+    this.visited.push(route);
+    return { ok: true };
   }
 
   async act(step: ValidationStep): Promise<{ ok: boolean; detail: string }> {
@@ -249,6 +260,13 @@ describe('navigation works in order', () => {
 });
 
 describe('mobile layouts work', () => {
+  it('reports a step whose tooltip the player could not render', async () => {
+    const site = { ...cleanSite(), tooltipMissing: 'the player did not start' };
+    const result = await checkMobileLayout(context(site, CLEAN_INPUT));
+    expect(result.status).toBe('FAILED');
+    expect(result.detail).toContain('the player did not start');
+  });
+
   it('fails a tooltip that overflows 390x844 and restores the desktop viewport', async () => {
     const site = cleanSite();
     site.routes['/reports']!.tooltip = () => ({ x: 300, y: 40, width: 320, height: 180 });
@@ -278,6 +296,13 @@ describe('a run without the player mounted', () => {
 });
 
 describe('tooltips remain visible', () => {
+  it('reports a step whose tooltip the player could not render', async () => {
+    const site = { ...cleanSite(), tooltipMissing: 'the player did not start' };
+    const result = await checkTooltipsVisible(context(site, CLEAN_INPUT));
+    expect(result.status).toBe('FAILED');
+    expect(result.detail).toContain('the player did not start');
+  });
+
   it('fails a tooltip covered by another element, naming it', async () => {
     const site = cleanSite();
     site.routes['/dashboard']!.covering = 'div.driver-overlay';

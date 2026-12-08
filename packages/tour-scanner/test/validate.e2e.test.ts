@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openValidationPage } from '../src/index.js';
@@ -13,6 +15,8 @@ function findChrome(): string | null {
 }
 
 const chrome = findChrome();
+const here = path.dirname(fileURLToPath(import.meta.url));
+const playerBundle = path.resolve(here, '../../tour-sdk/dist/tour.global.js');
 const maybe = chrome ? describe : describe.skip;
 
 /**
@@ -128,4 +132,37 @@ maybe('validating a tour against the fixture app in Chrome', () => {
       await opened.close();
     }
   });
+
+  it('mounts the real player and measures a tooltip that exists', async () => {
+    if (!existsSync(playerBundle)) {
+      throw new Error(`missing ${playerBundle}: build packages/tour-sdk first`);
+    }
+    const opened = await openValidationPage(chrome!, origin, input.desktop, {
+      bundlePath: playerBundle,
+      defaultLocale: 'en',
+      steps: steps.map((step) => ({
+        id: `s${step.position}`,
+        position: step.position,
+        kind: 'EXPLAIN',
+        route: step.route,
+        selector: { primary: step.selector.primary, fallbacks: step.selector.fallbacks ?? [] },
+        title: { en: `Step ${step.position}` },
+        description: { en: 'A short line of tooltip text for the check.' },
+        tooltipPosition: 'bottom',
+        spotlight: {},
+        durationMs: 0,
+        expectedAction: step.expectedAction ?? null,
+      })),
+    });
+    try {
+      expect(opened.handle.supportsTooltips).toBe(true);
+      const checks = await runChecks(opened.handle, input);
+      const byId = Object.fromEntries(checks.map((check) => [check.id, check]));
+      expect(byId['tooltips-visible']!.status, byId['tooltips-visible']!.detail).toBe('PASSED');
+      expect(byId['mobile-layout']!.status, byId['mobile-layout']!.detail).toBe('PASSED');
+      expect(summarize(checks).status).toBe('PASSED');
+    } finally {
+      await opened.close();
+    }
+  }, 180_000);
 });

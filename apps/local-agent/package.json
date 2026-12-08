@@ -21,7 +21,8 @@
     "@devproof/shared-types": "workspace:*",
     "@devproof/tour-scanner": "workspace:*",
     "@devproof/tour-recorder": "workspace:*",
-    "@devproof/tour-validator": "workspace:*"
+    "@devproof/tour-validator": "workspace:*",
+    "@devproof/tour-sdk": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.19.2"

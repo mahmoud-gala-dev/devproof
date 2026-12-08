@@ -21,7 +21,7 @@ export const CHECK_TITLES: Record<TourCheckId, string> = {
   'no-outdated-steps': 'No broken or outdated steps',
 };
 
-export const DEFAULT_TOOLTIP_SELECTOR = '[data-tour-tooltip]';
+export const DEFAULT_TOOLTIP_SELECTOR = '[data-dp-popover]';
 
 const LOGIN_URL = /(?:^|[/?#])(?:log-?in|sign-?in|auth|sso)(?:[/?#]|$)/i;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
@@ -211,7 +211,11 @@ export async function checkMobileLayout({ page, input }: CheckContext): Promise<
   try {
     await page.setViewport(input.mobile);
     for (const step of steps) {
-      await page.goto(step.route);
+      const shown = await page.showTooltipFor(step);
+      if (!shown.ok) {
+        overflowing.push(`step ${step.position}: ${shown.detail ?? 'the player did not render this step'}`);
+        continue;
+      }
       const selector = targetOf(step);
       if (selector && (await page.count(selector)) === 0) {
         overflowing.push(`step ${step.position} "${selector}" is missing at ${input.mobile.width}x${input.mobile.height}`);
@@ -247,7 +251,11 @@ export async function checkTooltipsVisible({ page, input }: CheckContext): Promi
   if (steps.length === 0) return outcome('tooltips-visible', 'SKIPPED', 'The tour has no steps.');
   const problems: string[] = [];
   for (const step of steps) {
-    await page.goto(step.route);
+    const shown = await page.showTooltipFor(step);
+    if (!shown.ok) {
+      problems.push(`step ${step.position}: ${shown.detail ?? 'the player did not render this step'}`);
+      continue;
+    }
     const box = await page.box(tooltipSelector);
     if (!box) {
       problems.push(`step ${step.position} rendered no tooltip`);

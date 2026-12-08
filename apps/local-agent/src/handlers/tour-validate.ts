@@ -1,8 +1,26 @@
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import { findBrowser } from '@devproof/demo-studio';
 import { assertScannableUrl, openValidationPage, ScanRefusedError } from '@devproof/tour-scanner';
 import { runChecks, summarize, type ValidationInput, type Viewport } from '@devproof/tour-validator';
 import type { ClaimedJob, JobResult } from '@devproof/agent-protocol';
 import type { ExecutionContext, JobHandler } from '../executor.js';
+
+/**
+ * The player bundle, if this machine has one. Without it the run cannot render a
+ * tooltip, and the two tooltip checks report BLOCKED rather than a pass.
+ */
+function resolvePlayerBundle(): string | null {
+  try {
+    const requireHere = createRequire(import.meta.url);
+    const entry = requireHere.resolve('@devproof/tour-sdk');
+    const candidate = path.join(path.dirname(entry), 'tour.global.js');
+    return existsSync(candidate) ? candidate : null;
+  } catch {
+    return null;
+  }
+}
 
 interface TourValidatePayload {
   projectId: string;
@@ -15,6 +33,11 @@ interface TourValidatePayload {
     position: number;
     route: string;
     selector: { primary: string; fallbacks?: string[] };
+    kind?: string;
+    title?: Record<string, string>;
+    description?: Record<string, string>;
+    tooltipPosition?: string;
+    durationMs?: number;
     spotlight?: Record<string, unknown> | null;
     expectedAction?: { type: string; selector?: string | null } | null;
     stability?: 'stable' | 'fair' | 'fragile' | null;
@@ -22,6 +45,7 @@ interface TourValidatePayload {
   }>;
   allowedEmails: string[];
   tooltipSelector?: string;
+  defaultLocale: string;
   viewport: Viewport;
   mobile: Viewport;
 }
@@ -55,7 +79,31 @@ export const tourValidateHandler: JobHandler = {
     const chrome = findBrowser();
     if (!chrome) return blocked('no Chrome or Chromium binary found on this machine (set CHROME_PATH)');
 
-    const opened = await openValidationPage(chrome, payload.baseUrl, payload.viewport);
+    const playerBundle = resolvePlayerBundle();
+    const opened = await openValidationPage(
+      chrome,
+      payload.baseUrl,
+      payload.viewport,
+      playerBundle
+        ? {
+            bundlePath: playerBundle,
+            defaultLocale: payload.defaultLocale,
+            steps: payload.steps.map((step) => ({
+              id: `s${step.position}`,
+              position: step.position,
+              kind: step.kind ?? 'EXPLAIN',
+              route: step.route,
+              selector: { primary: step.selector.primary, fallbacks: step.selector.fallbacks ?? [] },
+              title: step.title ?? { [payload.defaultLocale]: `Step ${step.position}` },
+              description: step.description ?? {},
+              tooltipPosition: step.tooltipPosition ?? 'bottom',
+              spotlight: step.spotlight ?? {},
+              durationMs: step.durationMs ?? 0,
+              expectedAction: step.expectedAction ?? null,
+            })),
+          }
+        : undefined,
+    );
     const input: ValidationInput = {
       steps: payload.steps,
       projectVersionId: payload.projectVersionId,
@@ -83,6 +131,7 @@ export const tourValidateHandler: JobHandler = {
           finishedAt: new Date().toISOString(),
           stepCount: payload.steps.length,
           baseUrl: payload.baseUrl,
+          playerMounted: playerBundle !== null,
         },
       };
     } finally {
