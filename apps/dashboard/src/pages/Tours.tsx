@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui/states';
 import { GenerateCard, type GenerationOutcome, type GenerationPreviewData } from '../components/tour/GenerateCard';
+import { TourKeysCard } from '../components/tour/TourKeysCard';
 
 interface ProjectRow {
   id: string;
@@ -376,6 +377,7 @@ export function ToursPage(): JSX.Element {
           </CardContent>
         </Card>
       ) : null}
+          {projectId ? <TourKeysCard projectId={projectId} /> : null}
     </div>
   );
 }

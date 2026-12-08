@@ -59,4 +59,10 @@ the player's START and COMPLETE on top of its own, doubling every run in the ana
 - **Sandbox mode** has a column and a value but no behaviour: nothing yet switches the SDK to the
   sandbox base URL, and neither the dashboard nor the portal shows the mode a tour will run in.
 - **Recorded mode** is untouched: no rrweb capture, no replay page, no banner, no redaction rules.
-- The dashboard has no screen for creating and revoking keys; the API exists.
+- ~~The dashboard has no screen for creating and revoking keys.~~ Done: the **Publish keys** card on the
+  Tours page creates a key for one allowed origin, shows the secret once, lists keys by prefix with
+  their state and last use, and revokes them. Verified in a real browser by
+  `node apps/dashboard/scripts/tour-keys-browser-check.mjs`: empty state, secret shown once, the list
+  shows the prefix only, revoke flips the row to Revoked, no page errors. Screenshot:
+  `/downloads/tour-keys.png`. Three jsdom tests cover the same card, including that it refuses an
+  origin without a scheme.
