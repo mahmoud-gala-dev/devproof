@@ -1208,6 +1208,8 @@ export const tourSessions = pgTable(
       .notNull()
       .references(() => tourVersions.id, { onDelete: 'cascade' }),
     portalId: uuid('portal_id').references(() => clientPortals.id, { onDelete: 'set null' }),
+    /** The SDK's own session id. Opaque text, unique per version, so a retried batch lands on one row. */
+    clientSessionId: text('client_session_id'),
     locale: text('locale').notNull().default('en'),
     deviceClass: text('device_class'),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1217,6 +1219,7 @@ export const tourSessions = pgTable(
   },
   (t) => [
     index('tour_sessions_version_idx').on(t.tourVersionId, t.startedAt),
+    uniqueIndex('tour_sessions_client_key').on(t.tourVersionId, t.clientSessionId),
     check('tour_sessions_locale_check', inList('locale', TOUR_LOCALES)),
   ],
 );
@@ -1236,6 +1239,36 @@ export const tourEvents = pgTable(
   (t) => [
     index('tour_events_session_idx').on(t.sessionId, t.at),
     check('tour_events_type_check', inList('type', TOUR_EVENT_TYPES)),
+  ],
+);
+
+/**
+ * A publishable key. The key itself is never stored: only its hash and a short
+ * prefix for the dashboard to show. The origin list is what limits a public key.
+ */
+export const tourKeys = pgTable(
+  'tour_keys',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    keyHash: text('key_hash').notNull(),
+    keyPrefix: text('key_prefix').notNull(),
+    allowedOrigins: jsonb('allowed_origins').$type<string[]>().notNull().default([]),
+    mode: text('mode').notNull().default('LIVE'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tour_keys_hash_key').on(t.keyHash),
+    index('tour_keys_project_idx').on(t.projectId, t.createdAt),
+    check('tour_keys_mode_check', inList('mode', TOUR_MODES)),
   ],
 );
 
@@ -1292,3 +1325,4 @@ export type TourPublication = typeof tourPublications.$inferSelect;
 export type TourSession = typeof tourSessions.$inferSelect;
 export type TourEvent = typeof tourEvents.$inferSelect;
 export type TourNarration = typeof tourNarrations.$inferSelect;
+export type TourKey = typeof tourKeys.$inferSelect;

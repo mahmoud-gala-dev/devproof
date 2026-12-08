@@ -1,0 +1,54 @@
+# Phase 6 — sandbox and recorded modes: progress
+
+Branch `feat/tour-studio-phase-6`, PR #8. `main` untouched, nothing merged, nothing deployed.
+
+## Done
+
+### The SDK (`packages/tour-sdk`)
+
+Framework-agnostic TypeScript, no React requirement. `DevProofTours.init({ key, apiBase, locale })`
+returns a client with `ready()`, `list()`, `start(key)`, `on('complete'|'abandon')`, `flush()` and
+`close()`.
+
+- Typed refusals: `NO_KEY`, `FORBIDDEN`, `CONFIG`, `UNKNOWN_TOUR`. `ready()` rejects and nothing
+  renders; the SDK never invents a tour.
+- The SDK never blocks the host page: a renderer that throws, an unreachable events endpoint and a
+  refused batch all end the tour instead of hanging it, and each failure is logged once.
+- Events go out in batches of 20 or every 10 s, whichever comes first. A failed send drops the
+  batch and is not retried.
+- Script-tag bundle built with esbuild (`dist/tour.global.js`), 3,501 bytes raw and 1,845 bytes
+  gzipped against the 200 KB budget. It is small because the player is not bundled into it yet.
+
+### Publishable keys and the public API
+
+- `tour_keys` (migration `0011_tour_keys.sql`): project, SHA-256 of the key, a display prefix, the
+  allowed origins, mode, `revoked_at`, `last_used_at`. The key itself is never stored.
+- `POST /api/v1/projects/:projectId/tour-keys` returns the secret once; `GET` lists keys without
+  secrets or hashes; `DELETE .../:keyId` revokes.
+- `GET /api/tour/config?key=…` and `POST /api/tour/events` are unauthenticated by design: a key plus
+  the exact `Origin` it allows is the whole proof. A wrong origin, a missing origin, an unknown key
+  and a revoked key are all 403 with a named code and no body data. CORS headers are echoed only for
+  an allowed origin.
+- The config answer reuses the same `playerConfig` the dashboard preview uses, so the embedded tour
+  cannot drift from what the editor showed. `id` is the tour, not the version, because the SDK sends
+  it back with every event.
+- `tour_sessions` gained `client_session_id`, unique per version, so a retried batch lands on one
+  session row. Analytics still hold no IP, no user agent and no cookie.
+
+## Numbers
+
+- `npx vitest run packages/tour-sdk` — 13 passed.
+- `npx vitest run apps/api-server` — 15 files, 138 passed (10 of them new: origin refusal with no
+  data, missing origin, the allowed origin with its CORS header, unknown key, revoked key, events
+  refused from a bad origin with nothing stored, a completed session with its events, a second batch
+  on the same session, events for an unpublished tour, and the key lifecycle create → use → revoke).
+- `tsc --noEmit` clean for the SDK, the database package and the API server.
+
+## Not done yet in phase 6
+
+- **The SDK does not draw the tour by itself.** `start()` needs a `render` hook, so the package is
+  not yet usable on its own, and the script-tag bundle cannot mount the player.
+- **Sandbox mode** has a column and a value but no behaviour: nothing yet switches the SDK to the
+  sandbox base URL, and neither the dashboard nor the portal shows the mode a tour will run in.
+- **Recorded mode** is untouched: no rrweb capture, no replay page, no banner, no redaction rules.
+- The dashboard has no screen for creating and revoking keys; the API exists.

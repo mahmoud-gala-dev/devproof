@@ -1,5 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { and, eq } from 'drizzle-orm';
+import { tourKeys } from '@devproof/database';
 import type { AppInstance } from '../../types.js';
+import { hashTourKey } from '../tour-api.js';
 import {
   createTourSchema,
   createTourVersionSchema,
@@ -18,6 +22,13 @@ import { requireCapability } from '../../plugins/auth.js';
 import { badRequest } from '../../errors.js';
 
 const projectParams = z.object({ projectId: z.string().uuid() });
+const keyParams = z.object({ projectId: z.string().uuid(), keyId: z.string().uuid() });
+const createKeyBody = z
+  .object({
+    origins: z.array(z.string().url().max(200)).min(1).max(20),
+    mode: z.enum(['LIVE', 'SANDBOX', 'RECORDED']).default('LIVE'),
+  })
+  .strict();
 const versionParams = z.object({ versionId: z.string().uuid() });
 
 /** A tour that breaks the model's rules is a 400 with the issues attached, not a 500. */
@@ -191,6 +202,88 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
       const auth = request.auth!;
       const { versionId } = request.params as z.infer<typeof versionParams>;
       return app.services.tours.narrations(auth.organizationId, versionId);
+    },
+  );
+
+  /** A publishable key. The secret is returned once, here, and only its hash is stored. */
+  app.post(
+    '/projects/:projectId/tour-keys',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: {
+        tags: ['tours'],
+        summary: 'Create a publishable tour key for an origin',
+        params: projectParams,
+        body: createKeyBody,
+      },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const body = request.body as z.infer<typeof createKeyBody>;
+      const secret = `pk_live_${randomBytes(24).toString('hex')}`;
+      const [row] = await app.db
+        .insert(tourKeys)
+        .values({
+          organizationId: auth.organizationId,
+          projectId,
+          keyHash: hashTourKey(secret),
+          keyPrefix: secret.slice(0, 14),
+          allowedOrigins: body.origins,
+          mode: body.mode,
+          createdBy: auth.userId,
+        })
+        .returning();
+      return reply.status(201).send({
+        key: { id: row!.id, secret, prefix: row!.keyPrefix, origins: row!.allowedOrigins, mode: row!.mode },
+        note: 'This is the only time the key is shown. Only its hash is stored.',
+      });
+    },
+  );
+
+  app.get(
+    '/projects/:projectId/tour-keys',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'The publishable keys of a project', params: projectParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const rows = await app.db
+        .select()
+        .from(tourKeys)
+        .where(and(eq(tourKeys.organizationId, auth.organizationId), eq(tourKeys.projectId, projectId)));
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          prefix: row.keyPrefix,
+          origins: row.allowedOrigins,
+          mode: row.mode,
+          revokedAt: row.revokedAt,
+          lastUsedAt: row.lastUsedAt,
+          createdAt: row.createdAt,
+        })),
+      };
+    },
+  );
+
+  app.delete(
+    '/projects/:projectId/tour-keys/:keyId',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Revoke a publishable key', params: keyParams },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId, keyId } = request.params as z.infer<typeof keyParams>;
+      const [row] = await app.db
+        .update(tourKeys)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(tourKeys.id, keyId), eq(tourKeys.organizationId, auth.organizationId), eq(tourKeys.projectId, projectId)))
+        .returning();
+      if (!row) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'No such key', requestId: request.id } });
+      return { key: { id: row.id, revokedAt: row.revokedAt } };
     },
   );
 
