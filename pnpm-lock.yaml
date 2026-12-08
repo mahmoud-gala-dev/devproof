@@ -635,6 +635,16 @@ importers:
         specifier: ^1.49.1
         version: 1.65.2
 
+  packages/tour-sdk:
+    dependencies:
+      '@devproof/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+    devDependencies:
+      esbuild:
+        specifier: ^0.24.2
+        version: 0.24.2
+
   packages/workflows:
     dependencies:
       '@devproof/database':
