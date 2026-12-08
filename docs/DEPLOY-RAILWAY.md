@@ -26,7 +26,7 @@ One container (`deploy/Dockerfile.app`), one volume, one public port:
 | --- | --- | --- |
 | `apps/api-server` | same container, loopback `:4000` | Also runs migrations on start and the server-side job types. |
 | `apps/dashboard` | static build in the same container | Served by nginx from `/app/apps/dashboard/dist`. |
-| nginx | same container, `:8080` public | Proxies `/api/`, `/health` and `/docs` to the API, so page and API share an origin. |
+| nginx | same container, `:8080` public | Proxies `/api/` and `/health` to the API, so page and API share an origin; `/docs` (Swagger) is closed here. |
 | Database | PGlite directory `/app/data/pg` on the volume | Real Postgres compiled to WASM, the same engine every test in this repo ran on. |
 | Artifacts | `/app/data/artifacts` on the volume | `STORAGE_DRIVER=local`. |
 | Jobs | `jobs` table in the same database | `QUEUE_DRIVER=local`, claimed with `FOR UPDATE SKIP LOCKED` inside the API process. |
@@ -85,7 +85,7 @@ BASE=https://<the printed domain>
 curl -s "$BASE/health"        # {"status":"ok","database":"ok",...}
 curl -s "$BASE/health/ready"  # 200 when database, artifact root and queue answer
 curl -s -o /dev/null -w '%{http_code}\n' "$BASE/"          # 200, the dashboard
-curl -s -o /dev/null -w '%{http_code}\n' "$BASE/docs"      # 200, Swagger UI
+curl -s -o /dev/null -w '%{http_code}\n' "$BASE/docs"      # 404, Swagger UI is closed at the edge
 curl -s -X POST "$BASE/api/v1/auth/login" \
   -H 'content-type: application/json' \
   -d '{"email":"owner@devproof.local","password":"<the seeded password>"}'
@@ -120,10 +120,17 @@ Verified locally before this file was written, on Node 22.23 with pnpm 10.34.9:
 - `pnpm install --frozen-lockfile` and `pnpm -r build` on the repository root.
 - The API in `NODE_ENV=production` against a PGlite directory: `/health`,
   `/health/ready` (database, local artifact root and sql queue all `ok`) and
-  `/docs` answering 200.
+  `/docs` answering 200 on loopback. The nginx config closes `/docs` to the
+  outside; that rule itself was not exercised here (no nginx in this sandbox).
 - `packages/database/dist/cli/seed.js` creating the organization and the owner
   login, and a successful `POST /api/v1/auth/login` with that login.
-- The dashboard build (`apps/dashboard/dist/index.html` plus `assets/`).
+- The dashboard build (`apps/dashboard/dist/index.html` plus `assets/`), served
+  through a stand-in for the nginx rules (static files, SPA fallback, `/api/`,
+  `/health` proxied): page, deep link, asset, health, login and an authenticated
+  API call all answered from one origin.
+- No default credential works: on a fresh database seeded with a strong password,
+  `ChangeMe-DevProof-2026` returns 401 and unauthenticated `/api/v1/*` calls
+  return 401.
 
 Not verified, because the environment had no Docker daemon and no Railway
 account: the image build itself, nginx serving the dashboard inside the
