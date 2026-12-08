@@ -28,3 +28,23 @@ export interface PortalPayload {
     url: string;
   }>;
 }
+
+export interface PortalTour {
+  tourId: string;
+  versionId: string;
+  name: string;
+  mode: 'LIVE' | 'SANDBOX' | 'RECORDED';
+  defaultLocale: Lang;
+  stepCount: number;
+  durationMs: number;
+  publishedAt: string;
+}
+
+export interface PortalTourConfig {
+  tourId: string;
+  versionId: string;
+  name: string;
+  mode: 'LIVE' | 'SANDBOX' | 'RECORDED';
+  defaultLocale: Lang;
+  steps: Array<{ id: string; position: number; title: Record<string, string>; description: Record<string, string> | null }>;
+}
