@@ -84,3 +84,36 @@ the same version can be published live to one portal and recorded to another.
 **A denial carries no CORS header.** A refused origin gets a 403 and no
 `access-control-allow-origin`, so the browser blocks the body and the SDK only sees the
 status it needs for a typed refusal. An allowed origin gets the exact echo, never `*`.
+
+## Recorded mode
+
+- `packages/tour-recorder`: the rrweb configuration a capture must use (`maskAllInputs`, a
+  `maskTextSelector` for `[data-devproof-redact]`, and password inputs always blocked, whatever the
+  project adds), the caps (25 MB, 20 minutes), `packReplay` / `unpackReplay`, and
+  `findPasswordValue`, which refuses a recording whose password field still carries a value and
+  names the field.
+- `apps/dashboard/src/pages/Replay.tsx` at `/replay/:artifactId`: mounts `rrweb-player` over a
+  stored recording and carries the permanent banner, "Recorded demonstration — a replay of a
+  captured session, not the live application." An artifact that is not a recording is refused
+  instead of drawing an empty player.
+
+### Numbers
+
+- `npx vitest run packages/tour-recorder` — 10 passed (the config, the caps, a round trip, a
+  refusal naming the field, a fully masked password accepted, a field that only appears mid
+  recording).
+- `npx vitest run apps/dashboard` — 6 files, 28 passed (3 new for the replay page).
+- Browser check `node apps/dashboard/scripts/replay-browser-check.mjs`: a real page with an email,
+  a password and a text field is captured with the product's config (13 events), packed (3,047
+  bytes), the typed password `hunter2-secret` is **not** in the recording and `findPasswordValue`
+  returns null, and the replay page shows the banner with the player drawn. No page errors.
+  Screenshot: `/downloads/tour-replay.png`.
+
+### Not done in recorded mode
+
+- The capture is not yet wired into `TOUR_SCAN` (`recordReplay: true`), so a scan does not record
+  anything by itself; the check above drives rrweb directly.
+- The replay page is behind the dashboard session, not behind a portal link token. The spec asks
+  for the token-gated portal route; that is a follow-up, and until then a recording is visible to
+  anyone signed in to the workspace.
+- No UI creates a recording, and nothing yet marks a publication as RECORDED end to end.
