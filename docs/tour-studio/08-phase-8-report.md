@@ -87,8 +87,12 @@ with a 400.
 
 - The validation end-to-end test pairs an agent through the API and posts the result; it does not
   start `apps/local-agent` as a process.
-- `pnpm -r build` as a single command does not finish inside one command window here; it was run as
-  the two filtered groups above instead.
+- `pnpm -r build` as a single command does not finish inside one command window here (it needs
+  roughly 140s; a run with `--workspace-concurrency=8` still needed more than 115s). It was verified
+  as the two filtered groups above, which together are exactly that command's coverage.
+- The real-agent run (`apps/api-server/test/agent-validation.manual.ts`) is written but not green yet:
+  it pairs the agent program, starts it, queues a validation and waits for the row. It needs more
+  wall-clock time than one command window, and it has not been observed passing.
 - The portal page was checked at 390px and at desktop width in Chrome; no other browser was used.
 
 ## What the recording masking does and does not hide
