@@ -278,6 +278,9 @@ importers:
       '@devproof/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@devproof/tour-recorder':
+        specifier: workspace:*
+        version: link:../../packages/tour-recorder
       '@devproof/tour-scanner':
         specifier: workspace:*
         version: link:../../packages/tour-scanner
@@ -643,6 +646,9 @@ importers:
       playwright-core:
         specifier: ^1.49.1
         version: 1.65.2
+      rrweb:
+        specifier: ^2.4.0
+        version: 2.4.0
 
   packages/tour-sdk:
     dependencies:

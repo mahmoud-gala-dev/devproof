@@ -18,6 +18,9 @@ export interface ScannerPage {
    * simply produces no interaction facts, which the result then says.
    */
   probe?(candidate: { selector: string; name: string }): Promise<{ outcome: InteractionProbe['outcome']; detail: string }>;
+  /** Recording hooks, present only when the browser can record. */
+  startRecording?(): Promise<void>;
+  stopRecording?(): Promise<unknown[]>;
 }
 
 export interface ScanOptions {
@@ -32,6 +35,8 @@ export interface ScanOptions {
   /** How many controls per page may be clicked. Small on purpose. */
   maxProbes?: number;
   viewport?: { width: number; height: number };
+  /** Record the crawl with rrweb, for a recorded demonstration. */
+  recordReplay?: boolean;
   now?: () => Date;
 }
 
@@ -76,6 +81,7 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
       skipped: [],
       requests: { total: 0, nonGet: [] },
       viewport: { width: 0, height: 0 },
+      ...(options.recordReplay ? { recording: null } : {}),
     };
   }
 
@@ -83,6 +89,8 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
   const seen = new Set<string>([normalize(base)]);
   const pages: ScannedPage[] = [];
   const skipped: ScanResult['skipped'] = [];
+  const recorded: unknown[] = [];
+  let recordingStartedAt: string | null = null;
   let truncated = false;
 
   while (queue.length > 0) {
@@ -92,6 +100,16 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
     }
     const next = queue.shift()!;
     await options.page.visit(next.url.toString());
+
+    const isRecording = Boolean(options.recordReplay && options.page.startRecording);
+    if (isRecording) {
+      recordingStartedAt = recordingStartedAt ?? (options.now ?? (() => new Date()))().toISOString();
+      try {
+        await options.page.startRecording!();
+      } catch {
+        // A page that refuses the recorder is still crawled; the result says how much was recorded.
+      }
+    }
 
     const facts = await options.page.collect();
     const pageUrl = new URL(facts.url || next.url.toString());
@@ -133,6 +151,16 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
             detail: redactText(`the click could not be observed: ${error instanceof Error ? error.message : String(error)}`),
           });
         }
+      }
+    }
+
+    // Collected before the next navigation, because a recording lives in the page
+    // that made it.
+    if (isRecording && options.page.stopRecording) {
+      try {
+        recorded.push(...(await options.page.stopRecording()));
+      } catch {
+        // The page lost its recorder; what was already collected still counts.
       }
     }
 
@@ -201,5 +229,12 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
     skipped,
     requests: requestLog,
     viewport: options.viewport ?? { width: 1440, height: 900 },
+    ...(options.recordReplay
+      ? {
+          recording: recordingStartedAt
+            ? { startedAt: recordingStartedAt, endedAt: (options.now ?? (() => new Date()))().toISOString(), events: recorded }
+            : null,
+        }
+      : {}),
   };
 }

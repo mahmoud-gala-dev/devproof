@@ -64,6 +64,8 @@ const tourScanPayload = z
     maxPages: z.number().int().min(1).max(200).default(25),
     maxDepth: z.number().int().min(0).max(6).default(2),
     probeInteractions: z.boolean().default(false),
+    /** Record the crawl with rrweb for a recorded demonstration. */
+    recordReplay: z.boolean().default(false),
     allowLocal: z.boolean().default(false),
     viewport: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).default({ width: 1440, height: 900 }),
   })

@@ -1,3 +1,4 @@
+export { RECORDING_CONFIG, rrwebUmdPath, startPageRecording, stopPageRecording } from './record.js';
 export * from './types.js';
 export * from './guard.js';
 export * from './redact.js';

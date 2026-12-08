@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { findBrowser } from '@devproof/demo-studio';
 import { resolveAuthorizedPath } from '@devproof/agent-protocol';
 import { assertScannableUrl, openScannerPage, scanSite, ScanRefusedError, type ScanResult } from '@devproof/tour-scanner';
+import { findPasswordValue, packReplay } from '@devproof/tour-recorder';
 import type { ClaimedJob, JobResult } from '@devproof/agent-protocol';
 import type { ExecutionContext, JobHandler } from '../executor.js';
 
@@ -13,6 +14,7 @@ interface TourScanPayload {
   maxPages: number;
   maxDepth: number;
   probeInteractions: boolean;
+  recordReplay?: boolean;
   allowLocal: boolean;
   viewport: { width: number; height: number };
 }
@@ -70,6 +72,7 @@ export const tourScanHandler: JobHandler = {
         maxDepth: payload.maxDepth,
         allowLocal: payload.allowLocal,
         probeInteractions: payload.probeInteractions,
+        recordReplay: payload.recordReplay === true,
         viewport: payload.viewport,
       });
     } finally {
@@ -78,11 +81,32 @@ export const tourScanHandler: JobHandler = {
 
     if (result.status === 'BLOCKED') return blocked(result.reason ?? 'the scan was refused');
 
+    // A recording is checked before it is stored: a password value that survived
+    // masking refuses the job, and nothing is written.
+    let replayPath: string | null = null;
+    if (result.recording && result.recording.events.length > 0) {
+      const leak = findPasswordValue(result.recording.events);
+      if (leak) {
+        return blocked(`the recording carried a password value from the field "${leak.field}", so it was not stored`, {
+          recordingRefused: { field: leak.field, nodeId: leak.nodeId },
+        });
+      }
+      const packed = packReplay({
+        events: result.recording.events,
+        startedAt: new Date(result.recording.startedAt).getTime(),
+        endedAt: new Date(result.recording.endedAt).getTime(),
+      });
+      if (!packed.ok) return blocked(`the recording was refused: ${packed.detail}`, { recordingRefused: { reason: packed.reason } });
+      replayPath = `${outDir}/replay.json`;
+      await writeFile(replayPath, packed.payload, 'utf8');
+    }
+
     const scanPath = `${outDir}/scan.json`;
     await writeFile(scanPath, JSON.stringify(result, null, 2), 'utf8');
 
     const artifacts = [
       { path: scanPath, kind: 'OTHER' as const, mimeType: 'application/json' },
+      ...(replayPath ? [{ path: replayPath, kind: 'OTHER' as const, mimeType: 'application/json' }] : []),
       ...result.pages
         .filter((scanned) => scanned.screenshotPath)
         .map((scanned) => ({ path: scanned.screenshotPath!, kind: 'SCREENSHOT' as const, mimeType: 'image/png' })),
@@ -102,6 +126,8 @@ export const tourScanHandler: JobHandler = {
           truncated: result.truncated,
           requests: result.requests,
           interactions: result.pages.reduce((total, page) => total + page.interactions.length, 0),
+          recordingEvents: result.recording?.events.length ?? 0,
+          recordingPath: replayPath,
           baseUrl: result.baseUrl,
           startedAt: result.startedAt,
           finishedAt: result.finishedAt,

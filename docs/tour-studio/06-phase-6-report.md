@@ -55,10 +55,13 @@ the player's START and COMPLETE on top of its own, doubling every run in the ana
 
 ## Not done yet in phase 6
 
-- **Sandbox mode and recorded mode** are still untouched (see below); only the LIVE path is proven.
+- **Sandbox mode** is still untouched (see below); the LIVE path is proven, and recorded mode now
+  runs end to end behind `TOUR_SCAN`.
 - **Sandbox mode** has a column and a value but no behaviour: nothing yet switches the SDK to the
   sandbox base URL, and neither the dashboard nor the portal shows the mode a tour will run in.
-- **Recorded mode** is untouched: no rrweb capture, no replay page, no banner, no redaction rules.
+- ~~Recorded mode is untouched.~~ Done: rrweb capture in the scanner, the packed recording stored
+  as `replay.json` by the local agent, a refusal when a password value survives, and the replay page
+  with its permanent banner.
 - ~~The dashboard has no screen for creating and revoking keys.~~ Done: the **Publish keys** card on the
   Tours page creates a key for one allowed origin, shows the secret once, lists keys by prefix with
   their state and last use, and revokes them. Verified in a real browser by
@@ -111,9 +114,27 @@ status it needs for a typed refusal. An allowed origin gets the exact echo, neve
 
 ### Not done in recorded mode
 
-- The capture is not yet wired into `TOUR_SCAN` (`recordReplay: true`), so a scan does not record
-  anything by itself; the check above drives rrweb directly.
+- ~~The capture is not wired into `TOUR_SCAN`.~~ Done, see "Wiring a recording into a scan job"
+  below.
 - The replay page is behind the dashboard session, not behind a portal link token. The spec asks
   for the token-gated portal route; that is a follow-up, and until then a recording is visible to
   anyone signed in to the workspace.
 - No UI creates a recording, and nothing yet marks a publication as RECORDED end to end.
+
+### Wiring a recording into a scan job
+
+`TOUR_SCAN` takes `recordReplay` (default `false`, in `packages/agent-protocol`). When it is set,
+`packages/tour-scanner` records each page with rrweb between the crawl and the next navigation, and
+`apps/local-agent` stores the packed recording as `replay.json` beside `scan.json` and adds it to the
+job artifacts.
+
+Nothing is stored before the recording passes two checks:
+
+- `findPasswordValue` scans the events for a password field's value. A hit refuses the job with
+  `recordingRefused` naming the field, and no file is written.
+- `packReplay` refuses an empty recording, one over 30 minutes, or one over the byte limit, and the
+  job reports `BLOCKED` with the reason instead of storing a partial file.
+
+`packages/tour-scanner/test/record.e2e.test.ts` drives a real Chrome page with an email field, a
+password field and a `data-sensitive` block, and asserts the full snapshot is present while
+`topsecret-value` and the sensitive block's text are absent.

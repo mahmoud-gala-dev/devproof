@@ -90,4 +90,6 @@ export interface ScanResult {
   skipped: Array<{ url: string; reason: string }>;
   requests: { total: number; nonGet: string[] };
   viewport: { width: number; height: number };
+  /** Present only when the scan was asked to record; events from every visited page, in order. */
+  recording?: { startedAt: string; endedAt: string; events: unknown[] } | null;
 }

@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { extractPageFacts } from './extract.js';
+import { startPageRecording, stopPageRecording } from './record.js';
 import type { ScannerPage } from './crawl.js';
 import type { RawPageFacts } from './types.js';
 
@@ -24,6 +25,13 @@ export async function openScannerPage(executablePath: string, viewport: { width:
   return {
     browser,
     page,
+    /** Recording is per page: the events are collected before the next navigation. */
+    async startRecording() {
+      await startPageRecording(page);
+    },
+    async stopRecording() {
+      return stopPageRecording(page);
+    },
     async visit(url: string) {
       const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
       if (!response) throw new Error(`no response from ${url}`);
