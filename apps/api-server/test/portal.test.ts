@@ -203,6 +203,70 @@ describe('client portal', () => {
     expect(file.body).toBe('approved-screenshot-bytes');
   });
 
+  it('never publishes a recording to a portal, even when an approval covers its hash', async () => {
+    const recording = await push(ctx.ownerCookie, [
+      {
+        externalKey: 'tour-replay',
+        kind: 'OTHER',
+        sha256: sha256Hex('recording-bytes'),
+        byteSize: 15,
+        version: 1,
+        mimeType: 'application/json',
+        originalName: 'replay.json',
+        dataBase64: base64('recording-bytes'),
+      },
+    ]);
+    const recordingArtifactId = recording.json().items[0].artifactId;
+    await approve(ctx.ownerCookie, sha256Hex('recording-bytes'));
+
+    const refused = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/client-portals/${portalId}/publish`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { artifactIds: [recordingArtifactId] },
+    });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().error.details[0].reason).toBe('KIND_NOT_CLIENT_VISIBLE');
+
+    // The client cannot reach it by guessing the artifact id either.
+    const direct = await ctx.app.inject({ method: 'GET', url: `/api/portal/${token}/file/${recordingArtifactId}` });
+    expect(direct.statusCode).not.toBe(200);
+    expect(direct.body).not.toContain('recording-bytes');
+  });
+
+  it('serves no file bytes through an expired or a revoked link', async () => {
+    const issued = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/client-portals/${portalId}/access`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { label: 'expiring link' },
+    });
+    const shortToken = issued.json().token;
+    const shortAccessId = issued.json().accessId;
+
+    await ctx.handle.db
+      .update(schema.portalAccesses)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(schema.portalAccesses.id, shortAccessId));
+    const expired = await ctx.app.inject({ method: 'GET', url: `/api/portal/${shortToken}/file/${fileId}` });
+    expect(expired.statusCode).toBe(403);
+    expect(expired.json().error.code).toBe('ACCESS_EXPIRED');
+    expect(expired.body).not.toContain('approved-screenshot-bytes');
+
+    await ctx.handle.db.update(schema.portalAccesses).set({ expiresAt: null }).where(eq(schema.portalAccesses.id, shortAccessId));
+    const revoked = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/client-portals/${portalId}/access/${shortAccessId}/revoke`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: {},
+    });
+    expect(revoked.statusCode).toBe(200);
+    const after = await ctx.app.inject({ method: 'GET', url: `/api/portal/${shortToken}/file/${fileId}` });
+    expect(after.statusCode).toBe(403);
+    expect(after.json().error.code).toBe('ACCESS_REVOKED');
+    expect(after.body).not.toContain('approved-screenshot-bytes');
+  });
+
   it('requires the password before serving anything, and remembers a correct one', async () => {
     const set = await ctx.app.inject({
       method: 'PATCH',

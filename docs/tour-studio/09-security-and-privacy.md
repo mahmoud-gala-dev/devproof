@@ -75,3 +75,16 @@ criteria for phases 7 and 8, not preferences:
    numbers and anything else the page happened to render are captured as they were, and may be
    sensitive. Every phase report that touches recordings says this plainly, and the publish screen
    says it too, before the user approves.
+
+**Where rules 1 and 2 are proven today.** `apps/api-server/test/portal.test.ts` holds two tests
+that cover the file path a client actually reaches:
+
+- "never publishes a recording to a portal, even when an approval covers its hash": a recording
+  pushed as kind `OTHER` / `replay.json` is refused with `KIND_NOT_CLIENT_VISIBLE` although an
+  approval covers its hash, and asking for it by artifact id does not return its bytes.
+  `NEVER_CLIENT_VISIBLE_KINDS` in `packages/portal/src/policy.ts` is the rule behind it.
+- "serves no file bytes through an expired or a revoked link": the file route answers
+  `ACCESS_EXPIRED` and then `ACCESS_REVOKED` with no bytes of the approved snapshot in either body.
+
+What those tests do not cover yet: a tour publication in `RECORDED` mode (that path is phase 8),
+and the full preview before publish (rule 3), which has no screen yet.
