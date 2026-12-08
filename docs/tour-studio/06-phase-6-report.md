@@ -43,15 +43,19 @@ returns a client with `ready()`, `list()`, `start(key)`, `on('complete'|'abandon
   refused from a bad origin with nothing stored, a completed session with its events, a second batch
   on the same session, events for an unpublished tour, and the key lifecycle create → use → revoke).
 - `tsc --noEmit` clean for the SDK, the database package and the API server.
+- Browser check `node apps/dashboard/scripts/tour-sdk-browser-check.mjs`: a page with no build step,
+  the script tag, `start('onboarding')` from the console, the popover drawn, both steps walked and
+  closed, and the events landing in the API as `START, STEP_VIEW, STEP_COMPLETE, STEP_VIEW,
+  STEP_COMPLETE, COMPLETE` on one session, no page errors.
+
+Two defects that run found and this branch fixes: the bundle did not carry Driver's stylesheet, so
+the overlay had no z-index and covered the popover's own buttons (the stylesheet now travels inside
+the bundle, 210,625 bytes raw and 68,147 gzipped against the 200 KB budget); and the SDK forwarded
+the player's START and COMPLETE on top of its own, doubling every run in the analytics.
 
 ## Not done yet in phase 6
 
-- **The SDK's default renderer has no browser proof yet.** It now mounts the product's own player
-  into a container the SDK removes when the tour ends (`packages/tour-sdk/src/mount.ts`), and the
-  script-tag bundle carries it: 202,717 bytes raw and 66,226 bytes gzipped against the 200 KB
-  budget. What is missing is an end-to-end run: a fixture page with the SDK on it, a tour started,
-  three steps completed and the events landing in the API. Until that runs, "the SDK draws the tour"
-  is code and a size budget, not an observation.
+- **Sandbox mode and recorded mode** are still untouched (see below); only the LIVE path is proven.
 - **Sandbox mode** has a column and a value but no behaviour: nothing yet switches the SDK to the
   sandbox base URL, and neither the dashboard nor the portal shows the mode a tour will run in.
 - **Recorded mode** is untouched: no rrweb capture, no replay page, no banner, no redaction rules.
