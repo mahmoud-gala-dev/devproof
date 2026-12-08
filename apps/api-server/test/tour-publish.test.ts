@@ -337,4 +337,14 @@ describe('the publish gate', () => {
     });
     expect(published.statusCode).toBe(201);
   });
+
+  it('refuses to queue a validation when no agent is online', async () => {
+    const refused = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${versionId}/validate`,
+      headers: authHeaders(ctx.ownerCookie),
+    });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.message).toContain('No local agent is paired and online');
+  });
 });

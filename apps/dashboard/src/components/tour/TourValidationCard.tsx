@@ -1,8 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { formatDateTime } from '../../lib/utils';
 import { Badge } from '../ui/badge';
+import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ErrorState, LoadingBlock } from '../ui/states';
 
@@ -45,6 +47,16 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
     enabled: Boolean(versionId),
   });
 
+  const [outcome, setOutcome] = useState<string | null>(null);
+  const run = useMutation({
+    mutationFn: () => api.post<{ job: { id: string }; agent: { id: string; name: string } }>(`/tour-versions/${versionId}/validate`),
+    onSuccess: (data) => {
+      setOutcome(`${t('tours.validation.queued')} (${data.agent.name})`);
+      void validations.refetch();
+    },
+    onError: (error) => setOutcome(error instanceof Error ? error.message : String(error)),
+  });
+
   const latest = validations.data?.items[0] ?? null;
   const stale = latest !== null && latest.contentHash !== null && latest.contentHash !== contentHash;
   const passes = latest?.checks.filter((check) => check.status === 'PASSED').length ?? 0;
@@ -54,12 +66,33 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center justify-between gap-2">
           <span>{t('tours.validation.title')}</span>
-          <Badge tone={latest ? tone(latest.status) : 'neutral'} data-testid="validation-badge">
-            {latest ? latest.status : t('tours.validation.notVerified')}
-          </Badge>
+          <span className="flex items-center gap-2">
+            <Badge tone={latest ? tone(latest.status) : 'neutral'} data-testid="validation-badge">
+              {latest ? latest.status : t('tours.validation.notVerified')}
+            </Badge>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="validation-run"
+              disabled={run.isPending}
+              onClick={() => {
+                setOutcome(null);
+                run.mutate();
+              }}
+            >
+              {run.isPending ? t('tours.validation.running') : t('tours.validation.run')}
+            </Button>
+          </span>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        {outcome ? (
+          <p data-testid="validation-outcome" className="rounded-md border border-border bg-muted/40 p-2 text-sm">
+            {outcome}
+          </p>
+        ) : null}
+
         {validations.isLoading ? <LoadingBlock rows={2} /> : null}
         {validations.isError ? <ErrorState message={validations.error.message} onRetry={() => void validations.refetch()} /> : null}
 

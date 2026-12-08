@@ -124,6 +124,44 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
     },
   );
 
+  /**
+   * Queue a validation run for the paired local agent. With no agent online the
+   * job would never be claimed, so the answer is a 409 that says so, not a job
+   * that sits in the queue looking like work in progress.
+   */
+  app.post(
+    '/tour-versions/:versionId/validate',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Queue a validation run for the paired local agent', params: versionParams },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const plan = await app.services.tours.validationPayload(auth.organizationId, versionId);
+      if (!plan) throw badRequest('This version has no steps, or its project has no website source, so there is nothing to open in a browser.');
+
+      const agents = await app.services.agents.list(auth.organizationId);
+      const agent = agents.find((candidate) => candidate.isOnline);
+      if (!agent) {
+        throw conflict('No local agent is paired and online, so this validation would never run. Pair an agent on the Local Agents page, then start it.');
+      }
+
+      const queued = await app.services.jobs.enqueue({
+        organizationId: auth.organizationId,
+        projectId: plan.projectId,
+        versionId: null,
+        type: 'TOUR_VALIDATE',
+        payload: plan.payload,
+        priority: 5,
+        idempotencyKey: null,
+        createdBy: auth.userId,
+        executionEnvironment: 'LOCAL',
+      });
+      return reply.status(201).send({ job: queued.job, agent: { id: agent.id, name: agent.name }, contentHash: plan.contentHash });
+    },
+  );
+
   /** The checks a version has run, newest first. The screen reads this. */
   app.get(
     '/tour-versions/:versionId/validations',

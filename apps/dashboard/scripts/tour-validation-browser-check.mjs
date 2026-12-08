@@ -83,6 +83,7 @@ function payloadFor(apiPath, method) {
       branches: [],
     };
   if (apiPath === '/tour-versions/version-2/validations') return { items: scenario === 'failed' ? [failedRun] : [] };
+  if (apiPath === '/tour-versions/version-2/validate' && method === 'POST') return { queued: false };
   if (apiPath === '/projects/project-1/tour-scans') return { items: [] };
   if (apiPath === '/projects/project-1/tour-keys') return { items: [] };
   if (apiPath.startsWith('/projects/project-1/tours/generation-preview'))
@@ -100,8 +101,21 @@ function payloadFor(apiPath, method) {
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   if (url.pathname.startsWith('/api/v1/')) {
+    const apiPath = url.pathname.slice('/api/v1'.length);
+    if (apiPath === '/tour-versions/version-2/validate' && request.method === 'POST') {
+      response.writeHead(409, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          error: {
+            code: 'CONFLICT',
+            message: 'No local agent is paired and online, so this validation would never run. Pair an agent on the Local Agents page, then start it.',
+          },
+        }),
+      );
+      return;
+    }
     response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(payloadFor(url.pathname.slice('/api/v1'.length), request.method)));
+    response.end(JSON.stringify(payloadFor(apiPath, request.method)));
     return;
   }
   const file = url.pathname === '/' ? '/index.html' : url.pathname;
@@ -147,7 +161,13 @@ try {
     await page.locator('[data-testid="tour-validation"]').screenshot({ path: out });
     await page.screenshot({ path: out.replace(/\.png$/, '-page.png'), fullPage: true });
   }
-  if (scenario === 'none') await page.locator('[data-testid="tour-validation"]').screenshot({ path: out });
+  if (scenario === 'none') {
+    await page.click('[data-testid="validation-run"]');
+    await page.waitForSelector('[data-testid="validation-outcome"]', { timeout: 10_000 });
+    report.agentRefusal = (await page.locator('[data-testid="validation-outcome"]').innerText()).replace(/\s+/g, ' ').trim();
+    report.agentRefusalShown = report.agentRefusal.includes('No local agent');
+    await page.locator('[data-testid="tour-validation"]').screenshot({ path: out });
+  }
 } finally {
   await browser.close();
   server.close();
@@ -156,4 +176,5 @@ try {
 console.log(JSON.stringify(report, null, 2));
 if (!report.cardVisible || report.pageErrors.length > 0) process.exitCode = 1;
 if (scenario === 'none' && !report.emptyState) process.exitCode = 1;
+if (scenario === 'none' && !report.agentRefusalShown) process.exitCode = 1;
 if (scenario === 'failed' && !report.selectorShown) process.exitCode = 1;

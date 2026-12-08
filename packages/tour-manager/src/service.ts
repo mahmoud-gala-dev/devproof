@@ -8,6 +8,7 @@ import {
   tourScanRuns,
   tourSteps,
   tourValidations,
+  projectSources,
   tourPublications,
   clientPortals,
   approvals,
@@ -172,6 +173,59 @@ export class TourService {
       .limit(1);
     if (!row) return null;
     return { status: row.status as TourValidationStatus, at: row.finishedAt ?? row.createdAt };
+  }
+
+  /**
+   * What a validation run needs, built from the version itself: the steps the
+   * server holds, the version's content hash, and the project's own website source
+   * as the base URL. The client sends none of this, so it cannot widen the run.
+   */
+  async validationPayload(organizationId: string, versionId: string): Promise<{
+    projectId: string;
+    contentHash: string;
+    payload: Record<string, unknown>;
+  } | null> {
+    const { version, tour } = await this.assertVersion(organizationId, versionId);
+    const { steps } = await this.stepsOf(versionId);
+    if (steps.length === 0) return null;
+
+    const [source] = await this.db
+      .select()
+      .from(projectSources)
+      .where(and(eq(projectSources.projectId, tour.projectId), eq(projectSources.kind, 'PUBLIC_WEBSITE')))
+      .limit(1);
+    const baseUrl = source?.locator ?? null;
+    if (!baseUrl) return null;
+
+    const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(baseUrl);
+    return {
+      projectId: tour.projectId,
+      contentHash: version.contentHash,
+      payload: {
+        projectId: tour.projectId,
+        tourVersionId: version.id,
+        contentHash: version.contentHash,
+        baseUrl,
+        allowLocal: local,
+        projectVersionId: version.projectVersionId,
+        defaultLocale: tour.defaultLocale,
+        allowedEmails: [],
+        steps: steps
+          .sort((a, b) => a.position - b.position)
+          .map((step) => ({
+            position: step.position,
+            route: step.route,
+            selector: { primary: step.selector.primary, fallbacks: step.selector.fallbacks ?? [] },
+            kind: step.kind,
+            title: step.title,
+            description: step.description,
+            tooltipPosition: step.tooltipPosition ?? 'bottom',
+            durationMs: step.durationMs ?? 0,
+            spotlight: step.spotlight ?? {},
+            expectedAction: step.expectedAction ?? null,
+          })),
+      },
+    };
   }
 
   /** The validation history of one version, newest first, for the checks screen. */
