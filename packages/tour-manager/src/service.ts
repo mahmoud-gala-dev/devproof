@@ -210,6 +210,10 @@ export class TourService {
         projectVersionId: version.projectVersionId,
         defaultLocale: tour.defaultLocale,
         allowedEmails: [],
+        // The agent reads the job payload as it was stored, so the viewports travel with
+        // it; the schema's defaults never reach the handler.
+        viewport: { width: 1440, height: 900 },
+        mobile: { width: 390, height: 844 },
         steps: steps
           .sort((a, b) => a.position - b.position)
           .map((step) => ({

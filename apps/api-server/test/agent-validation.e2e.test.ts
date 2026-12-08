@@ -4,6 +4,7 @@
  * from its own report.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { openSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,6 +20,12 @@ let ctx: TestContext;
 let versionId = '';
 let home = '';
 let agent: ChildProcess | null = null;
+let site: Server | null = null;
+
+// A page the agent can actually check: two visible targets, nothing over them.
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shop</title>
+<style>body{font-family:system-ui,sans-serif;padding:48px;margin:0}button{font-size:16px;padding:14px 22px;margin:8px}</style>
+</head><body><h1>Shop</h1><p>Everything you need.</p><button id="cart">Cart</button><button id="checkout">Checkout</button></body></html>`;
 
 function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | null; out: string }> {
   return new Promise((resolve) => {
@@ -37,6 +44,13 @@ function run(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number | n
  */
 describe('a paired agent process runs a validation job', () => {
   beforeAll(async () => {
+    site = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+    });
+    await new Promise<void>((resolve) => site!.listen(0, '127.0.0.1', () => resolve()));
+    const siteAddress = site.address();
+    const siteOrigin = `http://127.0.0.1:${typeof siteAddress === 'object' && siteAddress ? siteAddress.port : 0}`;
+
     ctx = await createTestContext();
     await ctx.app.listen({ port: 0, host: '127.0.0.1' });
     const address = ctx.app.server.address();
@@ -57,9 +71,7 @@ describe('a paired agent process runs a validation job', () => {
         name: 'Shopfront',
         type: 'WEB_APP',
         clientId: client.json().id,
-        // Nothing listens here: the run is expected to report that it could not open
-        // the page. What matters is that the report arrives and becomes a row.
-        sources: [{ kind: 'PUBLIC_WEBSITE', locator: 'http://127.0.0.1:1' }],
+        sources: [{ kind: 'PUBLIC_WEBSITE', locator: siteOrigin }],
       },
     });
     const projectId = project.json().id;
@@ -117,6 +129,7 @@ describe('a paired agent process runs a validation job', () => {
 
   afterAll(async () => {
     agent?.kill('SIGTERM');
+    await new Promise<void>((resolve) => (site ? site.close(() => resolve()) : resolve()));
     if (home) await rm(home, { recursive: true, force: true });
     await ctx.app.close();
     await ctx.handle.close();
@@ -141,8 +154,8 @@ describe('a paired agent process runs a validation job', () => {
     expect(row, 'no validation row was written by the agent run').toBeTruthy();
     expect(row!.jobId).toBe(jobId);
     expect(row!.agentId).toBeTruthy();
-    // The page it was told to open is not there, so the run cannot be a pass.
-    expect(['BLOCKED', 'FAILED']).toContain(row!.status);
+    // The page is really there, so a pass is possible: the agent's own checks decide.
+    expect(row!.status, `${row!.reason} :: ${JSON.stringify((row!.checks as Array<Record<string, unknown>>).map((check) => `${check.id}=${check.status}:${check.detail}`))}`).toBe('PASSED');
     expect(row!.contentHash).toBeTruthy();
     expect(Array.isArray(row!.checks)).toBe(true);
     expect((row!.checks as unknown[]).length).toBeGreaterThan(0);
