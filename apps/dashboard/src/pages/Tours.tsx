@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui/states';
 import { GenerateCard, type GenerationOutcome, type GenerationPreviewData } from '../components/tour/GenerateCard';
 import { TourKeysCard } from '../components/tour/TourKeysCard';
+import { TourPublishCard } from '../components/tour/TourPublishCard';
 import { TourValidationCard } from '../components/tour/TourValidationCard';
 
 interface ProjectRow {
@@ -380,6 +381,13 @@ export function ToursPage(): JSX.Element {
       ) : null}
           {detail.data ? (
             <TourValidationCard versionId={detail.data.version.id} contentHash={detail.data.version.contentHash} />
+          ) : null}
+          {detail.data && projectId ? (
+            <TourPublishCard
+              projectId={projectId}
+              versionId={detail.data.version.id}
+              contentHash={detail.data.version.contentHash}
+            />
           ) : null}
           {projectId ? <TourKeysCard projectId={projectId} /> : null}
     </div>

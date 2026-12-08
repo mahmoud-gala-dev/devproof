@@ -137,14 +137,16 @@ export function TourValidationCard({ versionId, contentHash }: { versionId: stri
                     <tr key={check.id} data-testid={`validation-check-${check.id}`} className="border-b border-border/60 align-top">
                       <td className="p-2">
                         <span className="font-medium">{t(`tours.check.${check.id}`)}</span>
-                        {check.position ? <span className="text-muted-foreground"> · {check.position}</span> : null}
+
                       </td>
                       <td className="p-2">
                         <Badge tone={tone(check.status)}>{check.status}</Badge>
                       </td>
                       <td className="p-2 text-xs text-muted-foreground">
                         {check.detail}
-                        {check.selector ? <code className="ms-1 rounded bg-muted px-1">{check.selector}</code> : null}
+                        {check.selector && !check.detail.includes(check.selector) ? (
+                          <code className="ms-1 rounded bg-muted px-1">{check.selector}</code>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
