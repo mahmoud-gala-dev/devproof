@@ -678,6 +678,8 @@ importers:
         specifier: ^0.24.2
         version: 0.24.2
 
+  packages/tour-validator: {}
+
   packages/workflows:
     dependencies:
       '@devproof/database':
