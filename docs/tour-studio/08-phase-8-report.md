@@ -63,9 +63,10 @@ opening one runs it full-page inside the portal with back / next / finish, repor
 
 - `pnpm --filter "./packages/*" build`: 30 packages, exit 0.
 - `pnpm --filter "./apps/*" build`: 4 apps, exit 0.
-- Tests: **62 files, 504 passed, 5 skipped** —
-  `packages` 38 files / 312 passed / 5 skipped, `apps/api-server` 17 files / 160 passed,
-  `apps/dashboard` + `apps/client-portal` 7 files / 32 passed.
+- Tests: **64 files, 507 passed, 5 skipped** —
+  `packages` 38 files / 312 passed / 5 skipped,
+  `apps/api-server` without the browser runs 17 files / 161 passed,
+  the two end-to-end runs plus the UI tests 9 files / 34 passed.
 - Browser checks, all with `pageErrors: []`:
   - `apps/dashboard/scripts/tour-validation-browser-check.mjs` (failed step, with its selector),
   - `apps/dashboard/scripts/tour-publish-browser-check.mjs` (live vs recorded; the request button is
@@ -85,18 +86,21 @@ with a 400.
 
 ## The real agent program
 
-`apps/api-server/test/agent-validation.e2e.test.ts` pairs the agent binary with a code, starts it as
-a process, queues a validation, and asserts the row is written from the agent's own report (job id,
-agent id, status, content hash, checks). Running it found a real bug: a step with no action stored
-`{}`, which the agent's strict payload schema rejected (`steps.0.expectedAction.type Required`), so
-every validation of such a tour came back BLOCKED. `validationPayload()` now sends `null` unless the
-step has an action with a type.
+`apps/api-server/test/agent-validation.e2e.test.ts` serves a real page, pairs the agent binary with a
+code, starts it as a process, queues a validation, and asserts the row is written from the agent's
+own report — with status **PASSED**, all nine checks measured in the agent's browser.
+
+Running it found two bugs that no unit test could have:
+
+1. A step with no action stored `{}`, which the agent's strict payload schema rejected
+   (`steps.0.expectedAction.type Required`), so every validation of such a tour came back BLOCKED.
+   `validationPayload()` now sends `null` unless the step carries an action with a type.
+2. The viewports never reached the agent: it reads the stored payload as-is, so the schema's
+   defaults for `viewport` and `mobile` did not apply, and `mobile-layout` and `tooltips-visible`
+   came back BLOCKED with `viewportSize: expected object, got undefined` on every run. The payload
+   now carries both.
 
 ## Not verified
-
-- The agent run uses a project whose site does not answer, so the run reports BLOCKED; the PASSED
-  path through the agent's browser is covered by the validator's own end-to-end test, not by this
-  one.
 - `pnpm -r build` as a single command does not finish inside one command window here (it needs
   roughly 140s; a run with `--workspace-concurrency=8` still needed more than 115s). It was verified
   as the two filtered groups above, which together are exactly that command's coverage.
