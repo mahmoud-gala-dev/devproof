@@ -73,15 +73,23 @@ opening one runs it full-page inside the portal with back / next / finish, repor
   - `apps/client-portal/scripts/tour-browser-check.mjs` (section, two steps, finish; overlay
     background computed as `rgb(11, 14, 20)`).
 
+## End to end, for real
+
+`apps/api-server/test/portal-tour.e2e.test.ts` boots the API on a real port over a real database,
+serves the built portal page, and forwards `/api/portal` to the server. Chrome opens the link at
+390px, runs the tour to the finish, and the analytics route then answers **one start, one
+completion, rate 1**: the numbers come from the run, not from a stub.
+
+`MAX_EVENTS_PER_SESSION` is covered: 500 events land across ten batches and the 501st is refused
+with a 400.
+
 ## Not verified
 
-- The portal browser check runs against a stubbed API, not the real one. A Chrome run of a published
-  tour against a live server is still owed.
 - The validation end-to-end test pairs an agent through the API and posts the result; it does not
   start `apps/local-agent` as a process.
-- `MAX_EVENTS_PER_SESSION` has no test yet.
 - `pnpm -r build` as a single command does not finish inside one command window here; it was run as
   the two filtered groups above instead.
+- The portal page was checked at 390px and at desktop width in Chrome; no other browser was used.
 
 ## What the recording masking does and does not hide
 
