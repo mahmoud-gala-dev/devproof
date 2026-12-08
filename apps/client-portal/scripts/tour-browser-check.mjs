@@ -105,6 +105,10 @@ try {
   await page.click('[data-testid="portal-tour-open-tour-1"]');
   await page.waitForSelector('[data-testid="portal-tour-player"]', { timeout: 10_000 });
   report.playerOpened = true;
+  report.overlayBackground = await page.evaluate(() => {
+    const node = document.querySelector('[data-testid="portal-tour-player"]');
+    return node ? getComputedStyle(node).backgroundColor : null;
+  });
   report.firstStep = (await page.locator('[data-testid="portal-tour-player"]').innerText()).replace(/\s+/g, ' ').slice(0, 160);
 
   await page.click('[data-testid="portal-tour-next"]');
@@ -126,3 +130,5 @@ try {
 
 console.log(JSON.stringify(report, null, 2));
 if (!report.sectionVisible || !report.playerOpened || !report.finished || report.pageErrors.length > 0) process.exitCode = 1;
+// rgba(...) with an alpha below 1 lets the portal page show through the player.
+if (!report.overlayBackground || report.overlayBackground.startsWith('rgba')) process.exitCode = 1;

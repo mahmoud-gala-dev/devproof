@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui/states';
 import { GenerateCard, type GenerationOutcome, type GenerationPreviewData } from '../components/tour/GenerateCard';
 import { TourKeysCard } from '../components/tour/TourKeysCard';
+import { TourAnalyticsCard } from '../components/tour/TourAnalyticsCard';
 import { TourPublishCard } from '../components/tour/TourPublishCard';
 import { TourValidationCard } from '../components/tour/TourValidationCard';
 
@@ -389,6 +390,7 @@ export function ToursPage(): JSX.Element {
               contentHash={detail.data.version.contentHash}
             />
           ) : null}
+          {detail.data ? <TourAnalyticsCard tourId={detail.data.tour.id} /> : null}
           {projectId ? <TourKeysCard projectId={projectId} /> : null}
     </div>
   );

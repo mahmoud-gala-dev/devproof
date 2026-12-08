@@ -65,7 +65,7 @@ export function TourPlayer({ token, tour, lang, onClose }: { token: string; tour
       className="tour-overlay"
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
       data-testid="portal-tour-player"
-      style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(9, 12, 20, 0.96)', color: '#fff', display: 'flex', flexDirection: 'column' }}
+      style={{ position: 'fixed', inset: 0, zIndex: 60, background: '#0b0e14', color: '#fff', display: 'flex', flexDirection: 'column' }}
     >
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderBottom: '1px solid rgba(255,255,255,0.15)' }}>
         <div>

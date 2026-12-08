@@ -96,6 +96,20 @@ function payloadFor(apiPath) {
     return { items: [{ id: 'artifact-1', kind: 'VIDEO', mimeType: 'application/json', byteSize: 900, originalName: 'recording.json', createdAt: new Date().toISOString(), url: '/api/v1/artifacts/artifact-1/file' }] };
   if (apiPath === '/artifacts/artifact-1/file') return recording;
   if (apiPath === '/tour-versions/version-2/publications') return { items: [] };
+  if (apiPath === '/tours/tour-1/analytics')
+    return {
+      tourId: 'tour-1',
+      starts: 12,
+      completions: 7,
+      completionRate: 7 / 12,
+      averageDurationMs: 41_000,
+      sessions: 12,
+      failedInteractions: 3,
+      perStep: [
+        { position: 0, stepId: 'step-1', abandoned: 2 },
+        { position: 1, stepId: 'step-2', abandoned: 3 },
+      ],
+    };
   if (apiPath === '/tour-versions/version-2/validations')
     return {
       items: [
@@ -188,6 +202,11 @@ try {
   report.previewText = (await page.locator('[data-testid="tour-publish-card"]').innerText()).replace(/\s+/g, ' ').slice(0, 400);
   report.buttonAfterPreview = await page.locator('[data-testid="publish-request"]').isDisabled();
   await page.locator('[data-testid="tour-publish-card"]').screenshot({ path: out });
+
+  await page.waitForSelector('[data-testid="tour-analytics"]', { timeout: 20_000 });
+  report.analyticsText = (await page.locator('[data-testid="tour-analytics"]').innerText()).replace(/\s+/g, ' ').trim();
+  report.analyticsScreenshot = out.replace(/\.png$/, '-analytics.png');
+  await page.locator('[data-testid="tour-analytics"]').screenshot({ path: report.analyticsScreenshot });
 } finally {
   await browser.close();
   server.close();
@@ -198,3 +217,4 @@ if (!report.cardVisible || report.pageErrors.length > 0) process.exitCode = 1;
 if (report.liveButtonDisabled !== false) process.exitCode = 1;
 if (report.recordedButtonBeforePreview !== true) process.exitCode = 1;
 if (!report.previewMounted) process.exitCode = 1;
+if (!report.analyticsText || !report.analyticsText.includes('58%')) process.exitCode = 1;
