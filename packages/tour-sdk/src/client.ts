@@ -1,4 +1,5 @@
 import { createBatcher, type Batcher } from './batcher.js';
+import { mountTourPlayer } from './mount.js';
 import { TourSdkError } from './errors.js';
 import type { ConfigResponse, InitOptions, StartSummary, TourConfig, TourSdkEvent, TourSummary } from './types.js';
 
@@ -104,7 +105,15 @@ export function createClient(options: InitOptions): TourClient {
       await this.ready();
       const tour = (tours ?? []).find((entry) => entry.key === key);
       if (!tour) throw new TourSdkError('UNKNOWN_TOUR', `No published tour has the key ${key}.`);
-      if (!options.render) throw new TourSdkError('CONFIG', 'No renderer is configured for this client.');
+      // The default renderer is the product's own player; a host with its own passes `render`.
+      const render =
+        options.render ??
+        (typeof document === 'undefined'
+          ? null
+          : (config: TourConfig, host: Parameters<NonNullable<InitOptions['render']>>[1]) => {
+              mountTourPlayer(config, host);
+            });
+      if (!render) throw new TourSdkError('CONFIG', 'No renderer is configured and there is no document to draw into.');
 
       let stepsSeen = 0;
       let settled = false;
@@ -118,7 +127,7 @@ export function createClient(options: InitOptions): TourClient {
       emit('START', tour, 0, tour.steps[0]?.id ?? null);
       const result = await new Promise<StartSummary>((resolve) => {
         void (async () =>
-          options.render!(tour, {
+          render(tour, {
             onEvent: (event) => {
               if (event.type === 'STEP_VIEW') stepsSeen += 1;
               emit(event.type, tour, event.stepIndex, event.stepId);

@@ -3,6 +3,7 @@ import type { InitOptions } from './types.js';
 
 export { TourSdkError } from './errors.js';
 export { createBatcher } from './batcher.js';
+export { mountTourPlayer } from './mount.js';
 export { createClient } from './client.js';
 export type { TourClient, Listener } from './client.js';
 export type { InitOptions, StartSummary, TourConfig, TourSdkEvent, TourSummary, TourRenderHost } from './types.js';

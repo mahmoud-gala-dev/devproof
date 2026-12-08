@@ -7,15 +7,10 @@ export interface TourSummary {
   stepCount: number;
 }
 
-export interface TourStepView {
-  id: string;
-  position: number;
-  kind: string;
-  route: string;
-  title: Record<string, string>;
-  description: Record<string, string>;
-  selector: { primary: string; fallbacks: string[] };
-}
+import type { PlayerStep } from '@devproof/tour-core/player';
+
+/** The player's own step type: the SDK draws the same tour the editor saved. */
+export type TourStepView = PlayerStep;
 
 export interface TourConfig extends TourSummary {
   steps: TourStepView[];
