@@ -347,4 +347,70 @@ describe('the publish gate', () => {
     expect(refused.statusCode).toBe(409);
     expect(refused.json().error.message).toContain('No local agent is paired and online');
   });
+
+  it('records the run when the agent reports it, and then publishing works', async () => {
+    // An agent has to be online for the route to queue anything at all.
+    const code = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/agents/pairing-codes',
+      headers: authHeaders(ctx.ownerCookie),
+      payload: {},
+    });
+    expect([200, 201]).toContain(code.statusCode);
+    const paired = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/agent/pair',
+      payload: { code: code.json().code, name: 'test-agent', platform: 'linux', version: '0.0.0' },
+    });
+    expect([200, 201]).toContain(paired.statusCode);
+    const agentToken = paired.json().agentToken;
+
+    const queued = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${versionId}/validate`,
+      headers: authHeaders(ctx.ownerCookie),
+    });
+    expect(queued.statusCode, queued.body).toBe(201);
+    const jobId = queued.json().job.id;
+    expect(queued.json().contentHash).toBe(contentHash);
+
+    const reported = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/agent/jobs/${jobId}/result`,
+      headers: { authorization: `Bearer ${agentToken}` },
+      payload: {
+        outcome: 'COMPLETED',
+        summary: 'tour validation PASSED',
+        result: {
+          projectId,
+          tourVersionId: versionId,
+          contentHash,
+          status: 'PASSED',
+          reason: null,
+          checks: [
+            { id: 'targets-exist', status: 'PASSED', detail: '1 selector resolved on its route.' },
+            { id: 'tooltips-visible', status: 'PASSED', detail: '1 tooltip was visible and uncovered.' },
+          ],
+          startedAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+        },
+      },
+    });
+    expect(reported.statusCode, reported.body).toBe(204);
+
+    const rows = await ctx.handle.db.select().from(schema.tourValidations).where(eq(schema.tourValidations.tourVersionId, versionId));
+    const recorded = rows[rows.length - 1]!;
+    expect(recorded.status).toBe('PASSED');
+    expect(recorded.contentHash).toBe(contentHash);
+    expect(recorded.jobId).toBe(jobId);
+
+    const approvalId = await approvedApproval([contentHash]);
+    const published = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/tour-versions/${versionId}/publish`,
+      headers: authHeaders(ctx.ownerCookie),
+      payload: { portalId, approvalId },
+    });
+    expect(published.statusCode, published.body).toBe(201);
+  });
 });
