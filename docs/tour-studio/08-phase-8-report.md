@@ -163,6 +163,9 @@ Partly met, and the gap is stated plainly.
   `pnpm --filter "./apps/*" build` → 4 apps, **exit 0**. Together those two filters are every
   workspace package, which is what `pnpm -r build` covers.
 - Tests: **64 files, 508 passed, 5 skipped**, no failures, in the three groups listed under Numbers.
+  Before and after: 507 passed before this acceptance pass added its one test, and **33 files, 248
+  passed, 5 skipped** at the baseline recorded in `docs/tour-studio/README.md` before the studio
+  work started.
 - The one thing not run as literally written is `pnpm -r build` and `pnpm test` as single commands:
   each needs more wall-clock time than one command window here (build ≈140s, `pnpm test` ≈5 min).
   The coverage is the same; the command form is not. That is a limit of this environment, not a
