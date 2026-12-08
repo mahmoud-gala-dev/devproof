@@ -83,10 +83,20 @@ completion, rate 1**: the numbers come from the run, not from a stub.
 `MAX_EVENTS_PER_SESSION` is covered: 500 events land across ten batches and the 501st is refused
 with a 400.
 
+## The real agent program
+
+`apps/api-server/test/agent-validation.e2e.test.ts` pairs the agent binary with a code, starts it as
+a process, queues a validation, and asserts the row is written from the agent's own report (job id,
+agent id, status, content hash, checks). Running it found a real bug: a step with no action stored
+`{}`, which the agent's strict payload schema rejected (`steps.0.expectedAction.type Required`), so
+every validation of such a tour came back BLOCKED. `validationPayload()` now sends `null` unless the
+step has an action with a type.
+
 ## Not verified
 
-- The validation end-to-end test pairs an agent through the API and posts the result; it does not
-  start `apps/local-agent` as a process.
+- The agent run uses a project whose site does not answer, so the run reports BLOCKED; the PASSED
+  path through the agent's browser is covered by the validator's own end-to-end test, not by this
+  one.
 - `pnpm -r build` as a single command does not finish inside one command window here (it needs
   roughly 140s; a run with `--workspace-concurrency=8` still needed more than 115s). It was verified
   as the two filtered groups above, which together are exactly that command's coverage.

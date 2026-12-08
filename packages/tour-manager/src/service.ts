@@ -222,7 +222,12 @@ export class TourService {
             tooltipPosition: step.tooltipPosition ?? 'bottom',
             durationMs: step.durationMs ?? 0,
             spotlight: step.spotlight ?? {},
-            expectedAction: step.expectedAction ?? null,
+            // A step without an action stores an empty object; sending that fails the
+            // agent's strict schema on `type`. Only a real action is sent.
+            expectedAction:
+              step.expectedAction && typeof step.expectedAction.type === 'string'
+                ? { type: step.expectedAction.type, selector: (step.expectedAction.selector as string | null | undefined) ?? null }
+                : null,
           })),
       },
     };

@@ -1,16 +1,11 @@
 /**
- * NOT part of the default suite: vitest only picks up `*.test.ts`, and this run needs
- * more wall-clock time than one command window here gives it (it starts the real agent
- * program, waits for it to claim a job, and the validator opens a browser). Run it by
- * hand with:
- *
- *   npx vitest run --include apps/api-server/test/agent-validation.manual.ts
- *
- * It is kept as the next step rather than deleted: it pairs the real agent, starts it,
- * queues a validation and asserts the row is written from the agent's own report.
+ * The real agent program, not a test double: it pairs itself with a code, runs as a
+ * process, claims the job the API queued, and the row the publish gate reads is written
+ * from its own report.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { openSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -113,7 +108,10 @@ describe('a paired agent process runs a validation job', () => {
     const paired = await run(['pair', '--server', server, '--code', String(pairingCode)], env);
     expect(paired.code, paired.out).toBe(0);
 
-    agent = spawn(process.execPath, [agentEntry, 'start'], { env, stdio: 'ignore' });
+    // The agent's own output is the only way to see why a claim did or did not happen.
+    const log = openSync(path.join(home, 'agent.log'), 'a');
+    console.log('AGENT_LOG=' + path.join(home, 'agent.log'));
+    agent = spawn(process.execPath, [agentEntry, 'start'], { env, stdio: ['ignore', log, log] });
     await new Promise((resolve) => setTimeout(resolve, 1_500));
   }, 120_000);
 
