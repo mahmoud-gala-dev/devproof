@@ -201,6 +201,9 @@ export async function checkNavigationOrder({ page, input }: CheckContext): Promi
 /** 6. The same walk at the mobile viewport, where a tooltip that overflows fails. */
 export async function checkMobileLayout({ page, input }: CheckContext): Promise<CheckOutcome> {
   const tooltipSelector = input.tooltipSelector ?? DEFAULT_TOOLTIP_SELECTOR;
+  if (!page.supportsTooltips) {
+    return outcome('mobile-layout', 'BLOCKED', 'The tour player was not mounted in this run, so no tooltip existed to measure.');
+  }
   const steps = [...input.steps].sort((a, b) => a.position - b.position);
   if (steps.length === 0) return outcome('mobile-layout', 'SKIPPED', 'The tour has no steps.');
   const desktop = page.viewport;
@@ -237,6 +240,9 @@ export async function checkMobileLayout({ page, input }: CheckContext): Promise<
 /** 7. Each tooltip is inside the viewport and nothing covers its centre point. */
 export async function checkTooltipsVisible({ page, input }: CheckContext): Promise<CheckOutcome> {
   const tooltipSelector = input.tooltipSelector ?? DEFAULT_TOOLTIP_SELECTOR;
+  if (!page.supportsTooltips) {
+    return outcome('tooltips-visible', 'BLOCKED', 'The tour player was not mounted in this run, so no tooltip existed to measure.');
+  }
   const steps = [...input.steps].sort((a, b) => a.position - b.position);
   if (steps.length === 0) return outcome('tooltips-visible', 'SKIPPED', 'The tour has no steps.');
   const problems: string[] = [];

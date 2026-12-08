@@ -96,6 +96,12 @@ export interface NavigationResult {
  */
 export interface ValidationPage {
   readonly viewport: Viewport;
+  /**
+   * Whether the tour player is mounted in this run, which is the only way a
+   * tooltip exists on the page. A run without it reports the two tooltip checks
+   * as BLOCKED rather than inventing a pass.
+   */
+  readonly supportsTooltips: boolean;
   goto(route: string): Promise<NavigationResult>;
   count(selector: string): Promise<number>;
   box(selector: string): Promise<Box | null>;

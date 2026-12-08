@@ -7,6 +7,7 @@ import { analysisHandler } from './handlers/analysis.js';
 import { testHandlers } from './handlers/tests.js';
 import { screenshotHandler, videoHandler } from './handlers/capture.js';
 import { tourScanHandler } from './handlers/tour-scan.js';
+import { tourValidateHandler } from './handlers/tour-validate.js';
 import { AGENT_VERSION } from './version.js';
 
 function platform(): 'linux' | 'win32' | 'darwin' | 'other' {
@@ -164,7 +165,7 @@ async function start(flags: Record<string, string | boolean>): Promise<void> {
     token: config.agentToken,
     onRetry: (attempt, error) => console.error(`network hiccup (${error.message}), retry ${attempt}`),
   });
-  const executor = new Executor([analysisHandler, ...testHandlers, screenshotHandler, videoHandler, tourScanHandler]);
+  const executor = new Executor([analysisHandler, ...testHandlers, screenshotHandler, videoHandler, tourScanHandler, tourValidateHandler]);
   console.log(`agent ${config.name} (${config.agentId}) -> ${config.serverUrl}`);
   console.log(`registered operations: ${executor.supportedTypes().join(', ')}`);
 

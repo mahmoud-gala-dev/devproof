@@ -42,6 +42,7 @@ interface Site {
 
 class FakePage implements ValidationPage {
   viewport: Viewport = DESKTOP;
+  supportsTooltips = true;
   visited: string[] = [];
   constructor(private readonly site: Site) {}
 
@@ -261,6 +262,18 @@ describe('mobile layouts work', () => {
   it('passes when the tooltip fits at the mobile viewport', async () => {
     const result = await checkMobileLayout(context(cleanSite(), CLEAN_INPUT));
     expect(result.status).toBe('PASSED');
+  });
+});
+
+describe('a run without the player mounted', () => {
+  it('reports both tooltip checks as BLOCKED, and the summary as BLOCKED', async () => {
+    const page = new FakePage(cleanSite());
+    page.supportsTooltips = false;
+    const results = await runChecks(page, CLEAN_INPUT);
+    const tooltipChecks = results.filter((result) => result.id === 'tooltips-visible' || result.id === 'mobile-layout');
+    expect(tooltipChecks.map((result) => result.status)).toEqual(['BLOCKED', 'BLOCKED']);
+    expect(tooltipChecks[0]!.detail).toContain('player was not mounted');
+    expect(summarize(results).status).toBe('BLOCKED');
   });
 });
 
