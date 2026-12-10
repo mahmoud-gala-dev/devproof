@@ -26,6 +26,7 @@ import { WorkflowsPage } from './pages/Workflows';
 import { ProjectDetailPage } from './pages/ProjectDetail';
 import { ProjectsPage } from './pages/Projects';
 import { SettingsPage } from './pages/Settings';
+import { GuidePage } from './pages/Guide';
 
 function RequireAuth({ children }: { children: JSX.Element }): JSX.Element {
   const { data: session, isLoading } = useSession();
@@ -58,6 +59,7 @@ export function App(): JSX.Element {
         <Route path="/clients/:id" element={<ClientDetailPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/guide" element={<GuidePage />} />
         <Route path="/analyzer" element={<AnalyzerPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/qa" element={<QaPage />} />

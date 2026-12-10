@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   Bot,
   Boxes,
   FileText,
@@ -70,6 +71,7 @@ const sections: Array<{ titleKey: string; items: NavItem[] }> = [
     titleKey: '',
     items: [
       { to: '/activity', labelKey: 'nav.activity', icon: Activity },
+      { to: '/guide', done: true, labelKey: 'nav.guide', icon: BookOpen },
       { to: '/settings', labelKey: 'nav.settings', icon: Settings },
     ],
   },
