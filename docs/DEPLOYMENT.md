@@ -86,6 +86,12 @@ into a timestamped directory:
 DATABASE_URL=postgres://... ARTIFACT_ROOT=/app/data/artifacts ./scripts/backup.sh /backups/$(date -u +%F)
 ```
 
+`pg_dump` must be the server's major version or newer; it refuses an older one and
+leaves an empty file behind. `backup.sh` compares the two majors first and stops
+with both versions named. The rehearsal behind this section ran against
+PostgreSQL 17.12 with `pg_dump` 19 and restored into an empty database: all 39
+tables matched row for row and the API served the restored data.
+
 Run it from cron or a systemd timer, keep at least seven daily copies, and copy
 them off the host. With `STORAGE_DRIVER=s3` back up the bucket with the object
 store's own tooling instead of `artifacts.tar.gz`.

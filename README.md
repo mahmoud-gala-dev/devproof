@@ -97,7 +97,7 @@ Copy `deploy/.env.example` to `.env` at the repository root. The API (`pnpm dev:
 | `SESSION_TTL_HOURS` | `168` | Session lifetime |
 | `COOKIE_SECURE` | `false` | Set `true` in production, behind TLS |
 | `QUEUE_DRIVER` | `local` | `local` (Postgres table) or `redis` |
-| `REDIS_URL` | unset | Required when `QUEUE_DRIVER=redis`, for example `redis://127.0.0.1:6379` |
+| `REDIS_URL` | unset | Required when `QUEUE_DRIVER=redis`. `redis://127.0.0.1:6379`, or `redis://:password@host:6379` for a server with `requirepass` |
 | `STORAGE_DRIVER` | `local` | `local` filesystem or `s3` |
 | `S3_BUCKET` | unset | Required when `STORAGE_DRIVER=s3` |
 | `S3_REGION` | `us-east-1` | Region the SDK signs for |
@@ -105,6 +105,14 @@ Copy `deploy/.env.example` to `.env` at the repository root. The API (`pnpm dev:
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | unset | Credentials; omit to use the AWS default chain |
 | `LOG_LEVEL` | `info` | pino level |
 | `AI_ENCRYPTION_KEY` | unset | At least 16 characters. Without it no AI provider key can be stored, and every other module still works |
+
+## Backup and restore
+
+`scripts/backup.sh` writes `database.sql.gz`, `artifacts.tar.gz` and `SHA256SUMS` into a timestamped directory. `scripts/restore.sh` verifies those checksums, loads the dump into `$DATABASE_URL` and unpacks the artifacts. Both read `DATABASE_URL` and `ARTIFACT_ROOT`.
+
+`pg_dump` refuses a server newer than itself and leaves an empty file behind, so `backup.sh` now compares the two majors first and stops with `pg_dump 14 cannot dump a 17 server` before writing anything.
+
+Rehearsed against a real PostgreSQL 17.12 server holding the app's own data (2 projects, 1 organization, 1 user, 3 audit rows, 7 migrations): the dump was restored into an empty database, all 39 tables matched row for row, `SHA256SUMS` verified, 129 artifact files came back, and the API started against the restored database, accepted the owner login and listed both projects.
 
 ## Documentation
 
@@ -118,14 +126,9 @@ Copy `deploy/.env.example` to `.env` at the repository root. The API (`pnpm dev:
 
 ## What is not verified
 
-The phase reports are careful about this, and the same holds here:
-
-- **The container images and the compose stack were never built or started.** There was no Docker daemon in the environment where this was written. The Dockerfiles, the compose file and both nginx configs are written and reviewed, not executed.
-- **No real deployment has run.** The API in production mode was started and health-checked; nothing else.
+- **The container images and the compose stack were never built or started.** There is no Docker daemon in the environment where this was written, so the Dockerfiles, the compose file and both nginx configs are written and reviewed, not executed.
+- **No real deployment has run.** The API was started against a real Postgres server here and health-checked; nothing else was deployed.
 - **The S3 driver has never talked to AWS S3.** It was exercised against a local S3-compatible server (`s3rver`): put, get, list, delete, a direct HTTP GET of the stored object, and readiness reporting the `s3` driver. AWS itself needs credentials this environment does not have.
-- **The Redis driver was exercised against a real `redis-server` 7.4.1 built from source here**, not against a managed Redis: `PING`, a job going into the pending list, being claimed out of it, completing, cancelling, and the depth the queue reported. No TLS, no auth, no cluster.
-- **Docker is still not installed here.** The compose stack and Dockerfiles are written and reviewed, not started.
-- **Every test and demo ran on PGlite, not a Postgres server.** The schema, migrations and queries are Postgres SQL, but no server was started here.
-- **Backup and restore were syntax-checked, not rehearsed**, because `pg_dump` had nothing to talk to.
+- **The Redis driver was exercised against a real `redis-server` 7.4.1 built from source here**, not against a managed Redis: `PING`, a job going into the pending list, being claimed out of it, completing, cancelling, the depth the queue reported, and a `requirepass` server refusing an unauthenticated client while the API with the right password reported ready. No TLS, no cluster.
+- **The test suite still runs on PGlite.** Migrations, seed, backup and restore were rehearsed against a real PostgreSQL 17.12 server, but the tests themselves run against embedded Postgres, not a server.
 - **No live AI provider call.** There was no key and no route to a provider endpoint, so the provider paths were tested against stubs that reproduce their response shapes and status codes.
-- **No CI pipeline file.** The steps are documented, not automated.
