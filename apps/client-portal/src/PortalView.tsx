@@ -1,4 +1,4 @@
-import type { Lang, PortalPayload } from './types';
+import type { Lang, PortalPayload, PortalTour } from './types';
 
 const COPY = {
   en: {
@@ -14,6 +14,11 @@ const COPY = {
     files: 'files',
     file: 'file',
     language: 'العربية',
+    tours: 'Interactive tours',
+    run: 'Open tour',
+    steps: 'steps',
+    recording: 'Recording',
+    live: 'Live',
   },
   ar: {
     introduction: 'مقدمة',
@@ -28,6 +33,11 @@ const COPY = {
     files: 'ملفات',
     file: 'ملف',
     language: 'English',
+    tours: 'جولات تفاعلية',
+    run: 'افتح الجولة',
+    steps: 'خطوات',
+    recording: 'تسجيل',
+    live: 'مباشر',
   },
 } as const;
 
@@ -36,7 +46,19 @@ const COPY = {
  * surrounding right-to-left paragraph never reorders them or pushes their
  * punctuation to the wrong edge.
  */
-export function PortalView({ payload, lang, onToggleLang }: { payload: PortalPayload; lang: Lang; onToggleLang: () => void }): JSX.Element {
+export function PortalView({
+  payload,
+  lang,
+  onToggleLang,
+  tours = [],
+  onOpenTour = () => undefined,
+}: {
+  payload: PortalPayload;
+  lang: Lang;
+  onToggleLang: () => void;
+  tours?: PortalTour[];
+  onOpenTour?: (tour: PortalTour) => void;
+}): JSX.Element {
   const copy = COPY[lang];
   const accent = payload.portal.accentColor;
   const sections = ['screenshots', 'videos', 'documentation', 'reports'] as const;
@@ -91,6 +113,33 @@ export function PortalView({ payload, lang, onToggleLang }: { payload: PortalPay
                 </article>
               ))}
             </div>
+          </section>
+        ) : null}
+
+        {tours.length > 0 ? (
+          <section className="card" data-testid="portal-tours">
+            <h2>{copy.tours}</h2>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 12 }}>
+              {tours.map((tour) => (
+                <li
+                  key={tour.tourId}
+                  data-testid={`portal-tour-${tour.tourId}`}
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}
+                >
+                  <div>
+                    <strong>
+                      <bdi dir="ltr">{tour.name}</bdi>
+                    </strong>
+                    <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                      {tour.mode === 'RECORDED' ? copy.recording : copy.live} · {tour.stepCount} {copy.steps}
+                    </p>
+                  </div>
+                  <button type="button" className="ghost" onClick={() => onOpenTour(tour)} data-testid={`portal-tour-open-${tour.tourId}`}>
+                    {copy.run}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
 

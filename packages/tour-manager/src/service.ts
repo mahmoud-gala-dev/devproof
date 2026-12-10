@@ -210,6 +210,10 @@ export class TourService {
         projectVersionId: version.projectVersionId,
         defaultLocale: tour.defaultLocale,
         allowedEmails: [],
+        // The agent reads the job payload as it was stored, so the viewports travel with
+        // it; the schema's defaults never reach the handler.
+        viewport: { width: 1440, height: 900 },
+        mobile: { width: 390, height: 844 },
         steps: steps
           .sort((a, b) => a.position - b.position)
           .map((step) => ({
@@ -222,7 +226,12 @@ export class TourService {
             tooltipPosition: step.tooltipPosition ?? 'bottom',
             durationMs: step.durationMs ?? 0,
             spotlight: step.spotlight ?? {},
-            expectedAction: step.expectedAction ?? null,
+            // A step without an action stores an empty object; sending that fails the
+            // agent's strict schema on `type`. Only a real action is sent.
+            expectedAction:
+              step.expectedAction && typeof step.expectedAction.type === 'string'
+                ? { type: step.expectedAction.type, selector: (step.expectedAction.selector as string | null | undefined) ?? null }
+                : null,
           })),
       },
     };
@@ -363,6 +372,18 @@ export class TourService {
       return { ok: false, code: 'APPROVAL_HASH_MISMATCH', message: 'The approval does not cover this version content.' };
     }
 
+    // A recorded tour shows the client a recording, not their live application. That
+    // is a different disclosure from publishing a live tour, so it needs an approval
+    // that names it: the submit route sets `recording` when it asks for one.
+    const mode = input.mode ?? 'LIVE';
+    if (mode === 'RECORDED' && approval.requestedChanges?.recording !== true) {
+      return {
+        ok: false,
+        code: 'RECORDING_NOT_APPROVED',
+        message: 'Publishing a recorded tour needs its own approval. Submit it with mode RECORDED and approve that request first.',
+      };
+    }
+
     const [publication] = await this.db
       .insert(tourPublications)
       .values({
@@ -370,11 +391,11 @@ export class TourService {
         tourVersionId: version.id,
         portalId: portal.id,
         approvalId: approval.id,
-        mode: input.mode ?? 'LIVE',
+        mode,
       })
       .onConflictDoUpdate({
         target: [tourPublications.tourVersionId, tourPublications.portalId],
-        set: { approvalId: approval.id, mode: input.mode ?? 'LIVE', publishedAt: new Date(), revokedAt: null },
+        set: { approvalId: approval.id, mode, publishedAt: new Date(), revokedAt: null },
       })
       .returning({ id: tourPublications.id });
 

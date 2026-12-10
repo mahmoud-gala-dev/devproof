@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PortalView } from './PortalView';
-import type { Lang, PortalPayload } from './types';
+import { TourPlayer } from './TourPlayer';
+import type { Lang, PortalPayload, PortalTour, PortalTourConfig } from './types';
 
 const GATE = {
   en: {
@@ -36,6 +37,8 @@ export function PortalApp(): JSX.Element {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [lang, setLang] = useState<Lang>('en');
+  const [tours, setTours] = useState<PortalTour[]>([]);
+  const [activeTour, setActiveTour] = useState<PortalTourConfig | null>(null);
 
   const load = useCallback(async () => {
     if (!token) {
@@ -55,6 +58,11 @@ export function PortalApp(): JSX.Element {
     }
     const body = (await response.json()) as PortalPayload;
     setPayload(body);
+    const listed = await fetch(`/api/portal/${token}/tours`, { credentials: 'same-origin' });
+    if (listed.ok) {
+      const toursBody = (await listed.json()) as { tours?: PortalTour[] };
+      setTours(toursBody.tours ?? []);
+    }
     setLang(body.portal.locale === 'ar' ? 'ar' : 'en');
     setStatus('ready');
   }, [token]);
@@ -135,5 +143,22 @@ export function PortalApp(): JSX.Element {
     );
   }
 
-  return <PortalView payload={payload} lang={lang} onToggleLang={() => setLang(lang === 'en' ? 'ar' : 'en')} />;
+  const openTour = async (tour: PortalTour) => {
+    const response = await fetch(`/api/portal/${token}/tours/${tour.tourId}/config`, { credentials: 'same-origin' });
+    if (!response.ok) return;
+    setActiveTour((await response.json()) as PortalTourConfig);
+  };
+
+  return (
+    <>
+      <PortalView
+        payload={payload}
+        lang={lang}
+        onToggleLang={() => setLang(lang === 'en' ? 'ar' : 'en')}
+        tours={tours}
+        onOpenTour={(tour) => void openTour(tour)}
+      />
+      {activeTour ? <TourPlayer token={token} tour={activeTour} lang={lang} onClose={() => setActiveTour(null)} /> : null}
+    </>
+  );
 }

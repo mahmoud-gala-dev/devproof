@@ -137,7 +137,8 @@ export interface PublishRefusal {
     | 'APPROVAL_NOT_FOUND'
     | 'NOT_APPROVED'
     | 'APPROVAL_EXPIRED'
-    | 'APPROVAL_HASH_MISMATCH';
+    | 'APPROVAL_HASH_MISMATCH'
+    | 'RECORDING_NOT_APPROVED';
   message: string;
 }
 
