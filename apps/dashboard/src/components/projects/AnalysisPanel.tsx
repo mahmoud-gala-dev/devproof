@@ -52,7 +52,7 @@ const severityTone: Record<Finding['severity'], 'neutral' | 'warning' | 'danger'
   HIGH: 'danger',
 };
 
-export function AnalysisPanel({ projectId }: { projectId: string }): JSX.Element {
+export function AnalysisPanel({ projectId, localFolder }: { projectId: string; localFolder: string | null }): JSX.Element {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
 
@@ -69,7 +69,12 @@ export function AnalysisPanel({ projectId }: { projectId: string }): JSX.Element
   });
 
   const run = useMutation({
-    mutationFn: () => api.post<{ job: { id: string } }>('/jobs', { projectId, type: 'PROJECT_ANALYSIS' }),
+    mutationFn: () =>
+      api.post<{ job: { id: string } }>('/jobs', {
+        projectId,
+        type: 'PROJECT_ANALYSIS',
+        payload: { folderPath: localFolder },
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['analysis', projectId] });
     },
@@ -85,10 +90,14 @@ export function AnalysisPanel({ projectId }: { projectId: string }): JSX.Element
         <CardContent className="p-6">
           <EmptyState
             title="No analysis yet"
-            description="Analysis runs on your local agent, reads files only and never executes project scripts. Queue one and the agent will pick it up."
+            description={
+              localFolder
+                ? 'Analysis runs on your local agent, reads files only and never executes project scripts. Queue one and the agent will pick it up.'
+                : 'This project has no local folder attached, and analysis reads files from the agent machine. Add a local folder on the project first.'
+            }
             icon={<FileCode2 className="h-5 w-5" />}
             action={
-              <Button onClick={() => run.mutate()} disabled={run.isPending}>
+              <Button onClick={() => run.mutate()} disabled={run.isPending || !localFolder}>
                 <Play className="h-3.5 w-3.5" /> {run.isPending ? 'Queueing...' : 'Run analysis'}
               </Button>
             }

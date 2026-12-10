@@ -29,6 +29,14 @@ export function AnalyzerPage(): JSX.Element {
 
   const projectId = selected || projects.data?.items[0]?.id || '';
 
+  // Analysis reads files on the agent machine, so the job needs the project's
+  // local folder. Without it the agent rejects the payload as BLOCKED.
+  const project = useQuery<{ sources: Array<{ kind: string; locator: string }> }>({
+    queryKey: ['project', projectId, 'sources'],
+    queryFn: () => api.get(`/projects/${projectId}`),
+    enabled: Boolean(projectId),
+  });
+
   if (projects.isLoading) return <LoadingBlock rows={4} />;
   if (projects.isError) return <ErrorState message={projects.error.message} onRetry={() => void projects.refetch()} />;
 
@@ -56,7 +64,10 @@ export function AnalyzerPage(): JSX.Element {
       </div>
 
       {projectId ? (
-        <AnalysisPanel projectId={projectId} />
+        <AnalysisPanel
+          projectId={projectId}
+          localFolder={project.data?.sources.find((source) => source.kind === 'LOCAL_DIRECTORY')?.locator ?? null}
+        />
       ) : (
         <Card>
           <CardContent className="p-6">

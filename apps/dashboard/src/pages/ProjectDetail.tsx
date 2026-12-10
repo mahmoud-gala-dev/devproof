@@ -184,7 +184,10 @@ export function ProjectDetailPage(): JSX.Element {
         </TabsContent>
 
         <TabsContent value="analysis">
-          <AnalysisPanel projectId={data.id} />
+          <AnalysisPanel
+            projectId={data.id}
+            localFolder={data.sources.find((source) => source.kind === 'LOCAL_DIRECTORY')?.locator ?? null}
+          />
         </TabsContent>
         <TabsContent value="testing">
           <div className="space-y-4">
