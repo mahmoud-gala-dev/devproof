@@ -12,6 +12,9 @@ export const CAPABILITIES = [
   'activity:read',
   'agents:manage',
   'settings:write',
+  'tours:read',
+  'tours:write',
+  'tours:publish',
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -27,9 +30,11 @@ const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'clients:write',
     'activity:read',
     'agents:manage',
+    'tours:read',
+    'tours:write',
   ],
-  REVIEWER: ['projects:read', 'clients:read', 'activity:read'],
-  CLIENT: ['projects:read'],
+  REVIEWER: ['projects:read', 'clients:read', 'activity:read', 'tours:read'],
+  CLIENT: ['projects:read', 'tours:read'],
 };
 
 export function capabilitiesFor(role: Role): readonly Capability[] {

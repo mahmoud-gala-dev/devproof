@@ -50,6 +50,20 @@
       "when": 1796608100000,
       "tag": "0006_cloud_job_types",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796643417947,
+      "tag": "0007_tour_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796658339727,
+      "tag": "0008_tour_scan_job_type",
+      "breakpoints": true
     }
   ]
 }

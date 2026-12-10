@@ -33,6 +33,16 @@ import {
   ROLES,
   SOURCE_KINDS,
   TEST_STATUSES,
+  TOUR_EVENT_TYPES,
+  TOUR_KINDS,
+  TOUR_LOCALES,
+  TOUR_MODES,
+  TOUR_SCAN_STATUSES,
+  TOUR_STATUSES,
+  TOUR_STEP_KINDS,
+  TOUR_TOOLTIP_POSITIONS,
+  TOUR_VALIDATION_STATUSES,
+  TOUR_VERSION_STATUSES,
 } from '@devproof/shared-types';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -973,6 +983,285 @@ export const workflowSteps = pgTable(
   (t) => [uniqueIndex('workflow_steps_position_key').on(t.workflowId, t.position)],
 );
 
+/* ------------------------------------------------------------- tour studio */
+
+/**
+ * Tours are pinned to a project version, never to "the project": a tour explains
+ * a build, and a build that moved on makes the tour a claim about something that
+ * no longer exists. `project_version_id` is therefore NOT NULL on the version,
+ * and a project with no version cannot host a tour.
+ */
+export const tours = pgTable(
+  'tours',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    kind: text('kind').notNull().default('CUSTOMER'),
+    status: text('status').notNull().default('ACTIVE'),
+    defaultLocale: text('default_locale').notNull().default('en'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('tours_project_key_key').on(t.projectId, t.key),
+    index('tours_org_project_idx').on(t.organizationId, t.projectId),
+    check('tours_kind_check', inList('kind', TOUR_KINDS)),
+    check('tours_status_check', inList('status', TOUR_STATUSES)),
+    check('tours_default_locale_check', inList('default_locale', TOUR_LOCALES)),
+  ],
+);
+
+/**
+ * One immutable snapshot of a tour. `content_hash` is the SHA-256 of the
+ * canonical step JSON, and it is what an approval and a validation bind to, so a
+ * step edit voids both instead of silently riding on the old ones.
+ */
+export const tourVersions = pgTable(
+  'tour_versions',
+  {
+    id: id(),
+    tourId: uuid('tour_id')
+      .notNull()
+      .references(() => tours.id, { onDelete: 'cascade' }),
+    projectVersionId: uuid('project_version_id')
+      .notNull()
+      .references(() => projectVersions.id, { onDelete: 'restrict' }),
+    versionNumber: integer('version_number').notNull(),
+    status: text('status').notNull().default('DRAFT'),
+    contentHash: text('content_hash').notNull(),
+    notes: text('notes'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tour_versions_tour_number_key').on(t.tourId, t.versionNumber),
+    index('tour_versions_tour_idx').on(t.tourId, t.createdAt),
+    check('tour_versions_status_check', inList('status', TOUR_VERSION_STATUSES)),
+    check('tour_versions_hash_format', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/**
+ * A step. Translatable text is jsonb keyed by locale, because it is authored
+ * content and cannot live in the dashboard dictionary. An empty map is valid for
+ * a locale the author has not written yet; the player falls back to the tour's
+ * default locale rather than showing an empty tooltip.
+ */
+export const tourSteps = pgTable(
+  'tour_steps',
+  {
+    id: id(),
+    tourVersionId: uuid('tour_version_id')
+      .notNull()
+      .references(() => tourVersions.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    kind: text('kind').notNull().default('EXPLAIN'),
+    route: text('route').notNull().default('/'),
+    selector: jsonb('selector').$type<{ primary: string; fallbacks: string[] }>().notNull().default({ primary: '', fallbacks: [] }),
+    targetLabel: text('target_label'),
+    title: jsonb('title').$type<Record<string, string>>().notNull().default({}),
+    description: jsonb('description').$type<Record<string, string>>().notNull().default({}),
+    tooltipPosition: text('tooltip_position').notNull().default('auto'),
+    spotlight: jsonb('spotlight').$type<Record<string, unknown>>().notNull().default({}),
+    durationMs: integer('duration_ms').notNull().default(0),
+    expectedAction: jsonb('expected_action').$type<Record<string, unknown>>().notNull().default({}),
+    completionCondition: jsonb('completion_condition').$type<Record<string, unknown>>().notNull().default({}),
+    narrationScript: jsonb('narration_script').$type<Record<string, string>>().notNull().default({}),
+    narrationArtifactId: uuid('narration_artifact_id').references(() => artifacts.id, { onDelete: 'set null' }),
+    screenshotArtifactId: uuid('screenshot_artifact_id').references(() => artifacts.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tour_steps_version_position_key').on(t.tourVersionId, t.position),
+    index('tour_steps_version_idx').on(t.tourVersionId),
+    check('tour_steps_kind_check', inList('kind', TOUR_STEP_KINDS)),
+    check('tour_steps_tooltip_check', inList('tooltip_position', TOUR_TOOLTIP_POSITIONS)),
+    check('tour_steps_position_check', sql`${t.position} >= 1`),
+  ],
+);
+
+/** A branch from one step to another when a condition holds. */
+export const tourBranches = pgTable(
+  'tour_branches',
+  {
+    id: id(),
+    tourVersionId: uuid('tour_version_id')
+      .notNull()
+      .references(() => tourVersions.id, { onDelete: 'cascade' }),
+    fromStepId: uuid('from_step_id')
+      .notNull()
+      .references(() => tourSteps.id, { onDelete: 'cascade' }),
+    toStepId: uuid('to_step_id')
+      .notNull()
+      .references(() => tourSteps.id, { onDelete: 'cascade' }),
+    condition: jsonb('condition').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('tour_branches_version_idx').on(t.tourVersionId)],
+);
+
+/** What the scanner saw. Evidence a generator is allowed to use, and nothing else. */
+export const tourScanRuns = pgTable(
+  'tour_scan_runs',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    projectVersionId: uuid('project_version_id').references(() => projectVersions.id, { onDelete: 'set null' }),
+    jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'set null' }),
+    baseUrl: text('base_url').notNull(),
+    status: text('status').notNull().default('QUEUED'),
+    pageCount: integer('page_count').notNull().default(0),
+    elementCount: integer('element_count').notNull().default(0),
+    resultArtifactId: uuid('result_artifact_id').references(() => artifacts.id, { onDelete: 'set null' }),
+    reason: text('reason'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('tour_scan_runs_project_idx').on(t.projectId, t.createdAt),
+    check('tour_scan_runs_status_check', inList('status', TOUR_SCAN_STATUSES)),
+  ],
+);
+
+/**
+ * One validation attempt. `checks` holds one entry per check with its own
+ * outcome, so a run that skipped half its work can never be read as a pass.
+ */
+export const tourValidations = pgTable(
+  'tour_validations',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    tourVersionId: uuid('tour_version_id')
+      .notNull()
+      .references(() => tourVersions.id, { onDelete: 'cascade' }),
+    jobId: uuid('job_id').references(() => jobs.id, { onDelete: 'set null' }),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    status: text('status').notNull(),
+    checks: jsonb('checks').$type<Array<Record<string, unknown>>>().notNull().default([]),
+    reason: text('reason'),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('tour_validations_version_idx').on(t.tourVersionId, t.createdAt),
+    check('tour_validations_status_check', inList('status', TOUR_VALIDATION_STATUSES)),
+  ],
+);
+
+/** What a client portal may serve, and the approval that cleared it. */
+export const tourPublications = pgTable(
+  'tour_publications',
+  {
+    id: id(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    tourVersionId: uuid('tour_version_id')
+      .notNull()
+      .references(() => tourVersions.id, { onDelete: 'cascade' }),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => clientPortals.id, { onDelete: 'cascade' }),
+    approvalId: uuid('approval_id')
+      .notNull()
+      .references(() => approvals.id, { onDelete: 'restrict' }),
+    mode: text('mode').notNull().default('LIVE'),
+    publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('tour_publications_version_portal_key').on(t.tourVersionId, t.portalId),
+    index('tour_publications_portal_idx').on(t.portalId, t.publishedAt),
+    check('tour_publications_mode_check', inList('mode', TOUR_MODES)),
+  ],
+);
+
+/**
+ * One client-side run. Deliberately holds no IP, no user-agent string, no cookie
+ * and no portal access id: tour analytics answer "where do people stop", not
+ * "who was this".
+ */
+export const tourSessions = pgTable(
+  'tour_sessions',
+  {
+    id: id(),
+    tourVersionId: uuid('tour_version_id')
+      .notNull()
+      .references(() => tourVersions.id, { onDelete: 'cascade' }),
+    portalId: uuid('portal_id').references(() => clientPortals.id, { onDelete: 'set null' }),
+    locale: text('locale').notNull().default('en'),
+    deviceClass: text('device_class'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    completed: boolean('completed').notNull().default(false),
+    stepsSeen: integer('steps_seen').notNull().default(0),
+  },
+  (t) => [
+    index('tour_sessions_version_idx').on(t.tourVersionId, t.startedAt),
+    check('tour_sessions_locale_check', inList('locale', TOUR_LOCALES)),
+  ],
+);
+
+export const tourEvents = pgTable(
+  'tour_events',
+  {
+    id: id(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => tourSessions.id, { onDelete: 'cascade' }),
+    stepId: uuid('step_id').references(() => tourSteps.id, { onDelete: 'set null' }),
+    type: text('type').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    meta: jsonb('meta').$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    index('tour_events_session_idx').on(t.sessionId, t.at),
+    check('tour_events_type_check', inList('type', TOUR_EVENT_TYPES)),
+  ],
+);
+
+/** Generated narration, one row per step and locale, invalidated by a script change. */
+export const tourNarrations = pgTable(
+  'tour_narrations',
+  {
+    id: id(),
+    tourStepId: uuid('tour_step_id')
+      .notNull()
+      .references(() => tourSteps.id, { onDelete: 'cascade' }),
+    locale: text('locale').notNull(),
+    provider: text('provider').notNull(),
+    voice: text('voice').notNull(),
+    speed: numeric('speed', { precision: 3, scale: 2 }).notNull().default('1.00'),
+    scriptHash: text('script_hash').notNull(),
+    artifactId: uuid('artifact_id').references(() => artifacts.id, { onDelete: 'set null' }),
+    status: text('status').notNull().default('PENDING'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('tour_narrations_step_locale_key').on(t.tourStepId, t.locale),
+    check('tour_narrations_locale_check', inList('locale', TOUR_LOCALES)),
+  ],
+);
+
 /* --------------------------------------------------------------- row types */
 
 export type Organization = typeof organizations.$inferSelect;
@@ -993,3 +1282,13 @@ export type Artifact = typeof artifacts.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type Approval = typeof approvals.$inferSelect;
+export type Tour = typeof tours.$inferSelect;
+export type TourVersion = typeof tourVersions.$inferSelect;
+export type TourStep = typeof tourSteps.$inferSelect;
+export type TourBranch = typeof tourBranches.$inferSelect;
+export type TourScanRun = typeof tourScanRuns.$inferSelect;
+export type TourValidation = typeof tourValidations.$inferSelect;
+export type TourPublication = typeof tourPublications.$inferSelect;
+export type TourSession = typeof tourSessions.$inferSelect;
+export type TourEvent = typeof tourEvents.$inferSelect;
+export type TourNarration = typeof tourNarrations.$inferSelect;

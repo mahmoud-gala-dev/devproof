@@ -12,6 +12,7 @@ import { SyncService } from '@devproof/sync';
 import { PortalService } from '@devproof/portal';
 import { AiService } from '@devproof/ai';
 import { WorkflowService } from '@devproof/workflows';
+import { TourService } from '@devproof/tour-manager';
 import { createDeliveryHandlers } from '../workflows/delivery-handlers.js';
 import { ActivityService, ClientService, ProjectService, VersionService } from '@devproof/project-manager';
 import { LocalFsStore, S3Store, type ArtifactStore } from '@devproof/storage';
@@ -58,6 +59,7 @@ export async function connectDatabase(
     portals: new PortalService(db, store),
     ai: new AiService(db, { encryptionKey: app.env.AI_ENCRYPTION_KEY ?? null, timeoutMs: app.env.AI_TIMEOUT_MS }),
     workflows: new WorkflowService(db, createDeliveryHandlers(app)),
+    tours: new TourService(db),
   });
   app.decorate('artifacts', store);
   return handle;

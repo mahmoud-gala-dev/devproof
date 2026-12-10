@@ -4,3 +4,4 @@ export * from './clients.js';
 export * from './projects.js';
 export * from './jobs.js';
 export * from './settings.js';
+export * from './tours.js';

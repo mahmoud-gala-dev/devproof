@@ -24,6 +24,7 @@ export const OPERATION_POLICIES: Record<ApprovalOperation, OperationPolicy> = {
   MODIFY_SOURCE: { operation: 'MODIFY_SOURCE', level: 'MANDATORY', risk: 'HIGH', summary: 'Change project source code' },
   DELETE_FILES: { operation: 'DELETE_FILES', level: 'MANDATORY', risk: 'HIGH', summary: 'Delete project files' },
   CHANGE_CONFIGURATION: { operation: 'CHANGE_CONFIGURATION', level: 'MANDATORY', risk: 'HIGH', summary: 'Change project or platform configuration' },
+  PUBLISH_TOUR: { operation: 'PUBLISH_TOUR', level: 'MANDATORY', risk: 'HIGH', summary: 'Publish an interactive tour to a client portal' },
 };
 
 export function policyFor(operation: string): OperationPolicy {

@@ -55,6 +55,20 @@ const testPayload = z
     message: 'folderPath or baseUrl is required',
   });
 
+const tourScanPayload = z
+  .object({
+    projectId: z.string().uuid(),
+    projectVersionId: z.string().uuid().optional(),
+    baseUrl: z.string().url(),
+    folderPath: z.string().min(1).optional(),
+    maxPages: z.number().int().min(1).max(200).default(25),
+    maxDepth: z.number().int().min(0).max(6).default(2),
+    probeInteractions: z.boolean().default(false),
+    allowLocal: z.boolean().default(false),
+    viewport: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).default({ width: 1440, height: 900 }),
+  })
+  .strict();
+
 const capturePayload = z
   .object({
     projectId: z.string().uuid().optional(),
@@ -150,6 +164,13 @@ export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
     readOnly: false,
     destructive: false,
     payload: capturePayload,
+  },
+  TOUR_SCAN: {
+    type: 'TOUR_SCAN',
+    description: 'Crawl an authorized application and record its pages, elements and selectors',
+    readOnly: true,
+    destructive: false,
+    payload: tourScanPayload,
   },
   DOCUMENTATION_GENERATION: {
     type: 'DOCUMENTATION_GENERATION',
