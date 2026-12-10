@@ -1,18 +1,34 @@
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { and, eq } from 'drizzle-orm';
+import { tourKeys } from '@devproof/database';
 import type { AppInstance } from '../../types.js';
+import { hashTourKey } from '../tour-api.js';
 import {
   createTourSchema,
   createTourVersionSchema,
+  generateTourSchema,
+  generationPreviewSchema,
+  narrateTourSchema,
   idParamSchema,
   recordScanRunSchema,
   replaceTourStepsSchema,
   updateTourSchema,
 } from '@devproof/shared-validation';
+import { createCloudJobRunner } from '../../workflows/cloud-jobs.js';
+import { previewGeneration } from '../../workflows/tour-jobs.js';
 import { TourValidationError } from '@devproof/tour-manager';
 import { requireCapability } from '../../plugins/auth.js';
 import { badRequest } from '../../errors.js';
 
 const projectParams = z.object({ projectId: z.string().uuid() });
+const keyParams = z.object({ projectId: z.string().uuid(), keyId: z.string().uuid() });
+const createKeyBody = z
+  .object({
+    origins: z.array(z.string().url().max(200)).min(1).max(20),
+    mode: z.enum(['LIVE', 'SANDBOX', 'RECORDED']).default('LIVE'),
+  })
+  .strict();
 const versionParams = z.object({ versionId: z.string().uuid() });
 
 /** A tour that breaks the model's rules is a 400 with the issues attached, not a 500. */
@@ -26,6 +42,7 @@ async function withIssues<T>(run: () => Promise<T>): Promise<T> {
 }
 
 export async function tourRoutes(app: AppInstance): Promise<void> {
+  const cloudJobs = createCloudJobRunner(app);
   app.get(
     '/projects/:projectId/tours',
     {
@@ -103,6 +120,223 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
     },
   );
 
+  /**
+   * What a generation would send and what it would cost, before anything is spent.
+   * Reads the recorded scan only: no provider call happens here.
+   */
+  app.get(
+    '/projects/:projectId/tours/generation-preview',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'Preview the reduced scan and the estimated cost of a generated draft', params: projectParams, querystring: generationPreviewSchema },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const query = request.query as z.infer<typeof generationPreviewSchema>;
+      return previewGeneration(app, auth.organizationId, projectId, {
+        kind: query.kind,
+        locale: query.locale,
+        scanRunId: query.scanRunId,
+      });
+    },
+  );
+
+  /**
+   * Generate a draft version. The job is queued and run server-side; the route
+   * returns the job with whatever the run concluded, including BLOCKED.
+   */
+  app.post(
+    '/projects/:projectId/tours/:tourId/generate',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: {
+        tags: ['tours'],
+        summary: 'Generate a new DRAFT version from the recorded scan',
+        params: projectParams.extend({ tourId: z.string().uuid() }),
+        body: generateTourSchema,
+      },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId, tourId } = request.params as z.infer<typeof projectParams> & { tourId: string };
+      const body = request.body as z.infer<typeof generateTourSchema>;
+      const detail = await app.services.tours.get(auth.organizationId, tourId);
+      if (detail.tour.projectId !== projectId) throw badRequest('That tour belongs to another project.');
+
+      const queued = await app.services.jobs.enqueue({
+        organizationId: auth.organizationId,
+        projectId,
+        versionId: null,
+        type: 'TOUR_GENERATE',
+        payload: {
+          tourId,
+          ...(body.kind ? { kind: body.kind } : {}),
+          ...(body.locale ? { locale: body.locale } : {}),
+          ...(body.provider ? { provider: body.provider } : {}),
+          ...(body.scanRunId ? { scanRunId: body.scanRunId } : {}),
+        },
+        priority: 5,
+        idempotencyKey: null,
+        createdBy: auth.userId,
+        executionEnvironment: 'CLOUD',
+      });
+
+      const cloudRun = await cloudJobs.execute({
+        id: queued.job.id,
+        organizationId: auth.organizationId,
+        projectId,
+        type: queued.job.type,
+        payload: (queued.job.payload ?? {}) as Record<string, unknown>,
+      });
+
+      return reply.status(202).send({ job: { ...queued.job, status: cloudRun.status }, cloudRun });
+    },
+  );
+
+  /** What narration exists for this version, and whether it still matches the script. */
+  app.get(
+    '/tour-versions/:versionId/narrations',
+    { preHandler: requireCapability('tours:read'), schema: { tags: ['tours'], summary: 'Narration per step and locale, with a stale flag', params: versionParams } },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return app.services.tours.narrations(auth.organizationId, versionId);
+    },
+  );
+
+  /** A publishable key. The secret is returned once, here, and only its hash is stored. */
+  app.post(
+    '/projects/:projectId/tour-keys',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: {
+        tags: ['tours'],
+        summary: 'Create a publishable tour key for an origin',
+        params: projectParams,
+        body: createKeyBody,
+      },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const body = request.body as z.infer<typeof createKeyBody>;
+      const secret = `pk_live_${randomBytes(24).toString('hex')}`;
+      const [row] = await app.db
+        .insert(tourKeys)
+        .values({
+          organizationId: auth.organizationId,
+          projectId,
+          keyHash: hashTourKey(secret),
+          keyPrefix: secret.slice(0, 14),
+          allowedOrigins: body.origins,
+          mode: body.mode,
+          createdBy: auth.userId,
+        })
+        .returning();
+      return reply.status(201).send({
+        key: { id: row!.id, secret, prefix: row!.keyPrefix, origins: row!.allowedOrigins, mode: row!.mode },
+        note: 'This is the only time the key is shown. Only its hash is stored.',
+      });
+    },
+  );
+
+  app.get(
+    '/projects/:projectId/tour-keys',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'The publishable keys of a project', params: projectParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { projectId } = request.params as z.infer<typeof projectParams>;
+      const rows = await app.db
+        .select()
+        .from(tourKeys)
+        .where(and(eq(tourKeys.organizationId, auth.organizationId), eq(tourKeys.projectId, projectId)));
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          prefix: row.keyPrefix,
+          origins: row.allowedOrigins,
+          mode: row.mode,
+          revokedAt: row.revokedAt,
+          lastUsedAt: row.lastUsedAt,
+          createdAt: row.createdAt,
+        })),
+      };
+    },
+  );
+
+  app.delete(
+    '/projects/:projectId/tour-keys/:keyId',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Revoke a publishable key', params: keyParams },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId, keyId } = request.params as z.infer<typeof keyParams>;
+      const [row] = await app.db
+        .update(tourKeys)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(tourKeys.id, keyId), eq(tourKeys.organizationId, auth.organizationId), eq(tourKeys.projectId, projectId)))
+        .returning();
+      if (!row) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'No such key', requestId: request.id } });
+      return { key: { id: row.id, revokedAt: row.revokedAt } };
+    },
+  );
+
+  /** Speak the step scripts. Server-side job; BLOCKED when there is no key. */
+  app.post(
+    '/projects/:projectId/tours/:tourId/narrate',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: {
+        tags: ['tours'],
+        summary: 'Generate narration audio for the step scripts',
+        params: projectParams.extend({ tourId: z.string().uuid() }),
+        body: narrateTourSchema,
+      },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { projectId, tourId } = request.params as z.infer<typeof projectParams> & { tourId: string };
+      const body = request.body as z.infer<typeof narrateTourSchema>;
+      const detail = await app.services.tours.get(auth.organizationId, tourId);
+      if (detail.tour.projectId !== projectId) throw badRequest('That tour belongs to another project.');
+
+      const queued = await app.services.jobs.enqueue({
+        organizationId: auth.organizationId,
+        projectId,
+        versionId: null,
+        type: 'TOUR_NARRATE',
+        payload: {
+          tourId,
+          ...(body.versionId ? { versionId: body.versionId } : {}),
+          locales: body.locales,
+          voice: body.voice,
+          speed: body.speed,
+          model: body.model,
+          ...(body.stepIds ? { stepIds: body.stepIds } : {}),
+        },
+        priority: 5,
+        idempotencyKey: null,
+        createdBy: auth.userId,
+        executionEnvironment: 'CLOUD',
+      });
+
+      const cloudRun = await cloudJobs.execute({
+        id: queued.job.id,
+        organizationId: auth.organizationId,
+        projectId,
+        type: queued.job.type,
+        payload: (queued.job.payload ?? {}) as Record<string, unknown>,
+      });
+      return reply.status(202).send({ job: { ...queued.job, status: cloudRun.status }, cloudRun });
+    },
+  );
+
   app.get(
     '/projects/:projectId/tour-scans',
     {
@@ -133,6 +367,16 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
         { ip: request.ip, userAgent: request.headers['user-agent'] ?? null },
       );
       return reply.status(201).send(recorded);
+    },
+  );
+
+  app.get(
+    '/tours/:id/versions',
+    { preHandler: requireCapability('tours:read'), schema: { tags: ['tours'], summary: 'Every version of a tour', params: idParamSchema } },
+    async (request) => {
+      const auth = request.auth!;
+      const { id } = request.params as z.infer<typeof idParamSchema>;
+      return app.services.tours.listVersions(auth.organizationId, id);
     },
   );
 

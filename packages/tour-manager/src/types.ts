@@ -83,6 +83,32 @@ export interface TourDetail {
   branches: TourBranchView[];
 }
 
+/** One narration row as the editor and the player read it, with its staleness. */
+export interface TourNarrationView {
+  stepId: string;
+  position: number;
+  locale: string;
+  scriptHash: string;
+  storedHash: string | null;
+  /** True when the audio was generated from a different script than the one on the step. */
+  stale: boolean;
+  artifactId: string | null;
+  provider: string | null;
+  voice: string | null;
+  speed: number | null;
+  createdAt: Date | null;
+}
+
+export interface RecordNarrationInput {
+  stepId: string;
+  locale: string;
+  provider: string;
+  voice: string;
+  speed: number;
+  scriptHash: string;
+  artifactId: string;
+}
+
 /** One recorded scan of a project, as the dashboard reads it. */
 export interface TourScanRunView {
   id: string;

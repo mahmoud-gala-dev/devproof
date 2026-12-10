@@ -2,6 +2,12 @@ packages:
   - "apps/*"
   - "packages/*"
 
+minimumReleaseAgeExclude:
+  - "@rrweb/types@2.4.0"
+  - "@rrweb/utils@2.4.0"
+  - rrdom@2.4.0
+  - rrweb-snapshot@2.4.0
+  - rrweb@2.4.0
 onlyBuiltDependencies:
   - esbuild
 strictDepBuilds: true

@@ -74,6 +74,8 @@ export interface PlayerStep {
   spotlight: Record<string, unknown>;
   durationMs: number;
   expectedAction: TourExpectedAction | null;
+  /** Where the spoken version of this step is, per locale. Empty when there is none. */
+  narration?: Array<{ locale: string; url: string }>;
 }
 
 export interface TourPlayerConfig {

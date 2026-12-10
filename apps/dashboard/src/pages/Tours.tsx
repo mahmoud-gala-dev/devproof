@@ -9,6 +9,8 @@ import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui/states';
+import { GenerateCard, type GenerationOutcome, type GenerationPreviewData } from '../components/tour/GenerateCard';
+import { TourKeysCard } from '../components/tour/TourKeysCard';
 
 interface ProjectRow {
   id: string;
@@ -46,6 +48,16 @@ interface TourStepRow {
   title: Record<string, string>;
 }
 
+interface ScanRunRow {
+  id: string;
+  status: string;
+  baseUrl: string;
+  pageCount: number;
+  elementCount: number;
+  reason: string | null;
+  createdAt: string;
+}
+
 interface TourDetailResponse {
   tour: { id: string; name: string; kind: string; defaultLocale: string; projectVersionId: string };
   version: { id: string; versionNumber: number; status: string; contentHash: string; projectVersionLabel: string | null };
@@ -74,6 +86,9 @@ export function ToursPage(): JSX.Element {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<(typeof KINDS)[number]>('CUSTOMER');
   const [defaultLocale, setDefaultLocale] = useState<'en' | 'ar'>(locale === 'ar' ? 'ar' : 'en');
+  const [genKind, setGenKind] = useState('');
+  const [genLocale, setGenLocale] = useState<'en' | 'ar'>('en');
+  const [genOutcome, setGenOutcome] = useState<GenerationOutcome | null>(null);
 
   const projects = useQuery<Paginated<ProjectRow>>({
     queryKey: ['projects', 'tours'],
@@ -93,11 +108,45 @@ export function ToursPage(): JSX.Element {
     enabled: Boolean(projectId),
   });
 
+  const scans = useQuery<{ items: ScanRunRow[] }>({
+    queryKey: ['tour-scans', projectId],
+    queryFn: () => api.get<{ items: ScanRunRow[] }>(`/projects/${projectId}/tour-scans`),
+    enabled: Boolean(projectId),
+  });
+
   const tourId = selectedTour || tours.data?.items[0]?.id || '';
   const detail = useQuery<TourDetailResponse>({
     queryKey: ['tour', tourId],
     queryFn: () => api.get<TourDetailResponse>(`/tours/${tourId}`),
     enabled: Boolean(tourId),
+  });
+
+  const effectiveKind = genKind || detail.data?.tour.kind || 'CUSTOMER';
+
+  const preview = useQuery<GenerationPreviewData>({
+    queryKey: ['tour-generation-preview', projectId, effectiveKind, genLocale],
+    queryFn: () =>
+      api.get<GenerationPreviewData>(
+        `/projects/${projectId}/tours/generation-preview?kind=${effectiveKind}&locale=${genLocale}`,
+      ),
+    enabled: Boolean(projectId),
+  });
+
+  const generate = useMutation({
+    mutationFn: async (): Promise<GenerationOutcome> => {
+      const run = await api.post<{ job: { status: string }; cloudRun: GenerationOutcome }>(
+        `/projects/${projectId}/tours/${tourId}/generate`,
+        { kind: effectiveKind, locale: genLocale },
+      );
+      return run.cloudRun;
+    },
+    onSuccess: (created) => {
+      setGenOutcome(created);
+      void queryClient.invalidateQueries({ queryKey: ['tour', tourId] });
+      void queryClient.invalidateQueries({ queryKey: ['tours', projectId] });
+      void queryClient.invalidateQueries({ queryKey: ['tour-generation-preview', projectId] });
+    },
+    onError: (error: Error) => setGenOutcome({ status: 'FAILED', summary: error.message }),
   });
 
   const createVersion = useMutation({
@@ -221,7 +270,21 @@ export function ToursPage(): JSX.Element {
 
           <Card>
             <CardHeader>
-              <CardTitle>{t('tours.list')}</CardTitle>
+              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t('tours.list')}</span>
+                <span className="flex items-center gap-2 text-xs font-normal" data-testid="scan-state">
+                  {t('tours.scan')}:{' '}
+                  <Badge tone={validationTone(scans.data?.items[0]?.status ?? null)}>
+                    {scans.data?.items[0]?.status ?? t('tours.scanNone')}
+                  </Badge>
+                  {scans.data?.items[0] ? (
+                    <span className="text-muted-foreground">
+                      {scans.data.items[0].pageCount} {t('tours.generate.pages')} · {scans.data.items[0].elementCount}{' '}
+                      {t('tours.generate.elements')}
+                    </span>
+                  ) : null}
+                </span>
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               {tours.isLoading ? <LoadingBlock rows={3} /> : null}
@@ -255,6 +318,22 @@ export function ToursPage(): JSX.Element {
             </CardContent>
           </Card>
         </div>
+      ) : null}
+
+      {projectId ? (
+        <GenerateCard
+          kinds={KINDS}
+          kind={effectiveKind}
+          locale={genLocale}
+          preview={preview.data}
+          loading={preview.isLoading}
+          generating={generate.isPending}
+          outcome={genOutcome}
+          onKind={setGenKind}
+          onLocale={setGenLocale}
+          onGenerate={() => generate.mutate()}
+          t={t}
+        />
       ) : null}
 
       {tourId && detail.data ? (
@@ -298,6 +377,7 @@ export function ToursPage(): JSX.Element {
           </CardContent>
         </Card>
       ) : null}
+          {projectId ? <TourKeysCard projectId={projectId} /> : null}
     </div>
   );
 }

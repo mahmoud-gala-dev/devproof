@@ -1,7 +1,7 @@
 import { ScanRefusedError, assertScannableUrl, isCrawlableLink } from './guard.js';
 import { redactText } from './redact.js';
 import { scoreSelector } from './selectors.js';
-import type { RawPageFacts, ScanResult, ScannedPage } from './types.js';
+import type { InteractionProbe, RawPageFacts, ScanResult, ScannedPage } from './types.js';
 
 /**
  * What the crawl needs from a browser. Keeping it this small is what lets the
@@ -13,6 +13,14 @@ export interface ScannerPage {
   screenshot(path: string): Promise<void>;
   /** Request methods seen since the page opened, for the never-non-GET check. */
   requestLog?(): { total: number; nonGet: string[] };
+  /**
+   * Click one control and report what it did. Optional: a page that cannot probe
+   * simply produces no interaction facts, which the result then says.
+   */
+  probe?(candidate: { selector: string; name: string }): Promise<{ outcome: InteractionProbe['outcome']; detail: string }>;
+  /** Recording hooks, present only when the browser can record. */
+  startRecording?(): Promise<void>;
+  stopRecording?(): Promise<unknown[]>;
 }
 
 export interface ScanOptions {
@@ -22,7 +30,13 @@ export interface ScanOptions {
   maxPages?: number;
   maxDepth?: number;
   allowLocal?: boolean;
+  /** Click the safe controls on each page and record what happened. */
+  probeInteractions?: boolean;
+  /** How many controls per page may be clicked. Small on purpose. */
+  maxProbes?: number;
   viewport?: { width: number; height: number };
+  /** Record the crawl with rrweb, for a recorded demonstration. */
+  recordReplay?: boolean;
   now?: () => Date;
 }
 
@@ -67,6 +81,7 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
       skipped: [],
       requests: { total: 0, nonGet: [] },
       viewport: { width: 0, height: 0 },
+      ...(options.recordReplay ? { recording: null } : {}),
     };
   }
 
@@ -74,6 +89,8 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
   const seen = new Set<string>([normalize(base)]);
   const pages: ScannedPage[] = [];
   const skipped: ScanResult['skipped'] = [];
+  const recorded: unknown[] = [];
+  let recordingStartedAt: string | null = null;
   let truncated = false;
 
   while (queue.length > 0) {
@@ -83,6 +100,16 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
     }
     const next = queue.shift()!;
     await options.page.visit(next.url.toString());
+
+    const isRecording = Boolean(options.recordReplay && options.page.startRecording);
+    if (isRecording) {
+      recordingStartedAt = recordingStartedAt ?? (options.now ?? (() => new Date()))().toISOString();
+      try {
+        await options.page.startRecording!();
+      } catch {
+        // A page that refuses the recorder is still crawled; the result says how much was recorded.
+      }
+    }
 
     const facts = await options.page.collect();
     const pageUrl = new URL(facts.url || next.url.toString());
@@ -97,6 +124,43 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
       } catch (error) {
         screenshotPath = null;
         screenshotError = error instanceof Error ? error.message : String(error);
+      }
+    }
+
+    let interactions: InteractionProbe[] = [];
+    if (options.probeInteractions && options.page.probe) {
+      const limit = options.maxProbes ?? 5;
+      const candidates = facts.elements
+        .map((element) => ({ element, scored: scoreSelector(element) }))
+        .filter((entry) => entry.element.destructive !== true && ['button', 'a', 'input', 'summary'].includes(entry.element.tag))
+        .slice(0, limit);
+      for (const candidate of candidates) {
+        try {
+          const probed = await options.page.probe({ selector: candidate.scored.selector.selector, name: candidate.element.name });
+          interactions.push({
+            name: redactText(candidate.element.name),
+            selector: candidate.scored.selector.selector,
+            outcome: probed.outcome,
+            detail: redactText(probed.detail),
+          });
+        } catch (error) {
+          interactions.push({
+            name: redactText(candidate.element.name),
+            selector: candidate.scored.selector.selector,
+            outcome: 'no-change',
+            detail: redactText(`the click could not be observed: ${error instanceof Error ? error.message : String(error)}`),
+          });
+        }
+      }
+    }
+
+    // Collected before the next navigation, because a recording lives in the page
+    // that made it.
+    if (isRecording && options.page.stopRecording) {
+      try {
+        recorded.push(...(await options.page.stopRecording()));
+      } catch {
+        // The page lost its recorder; what was already collected still counts.
       }
     }
 
@@ -129,6 +193,7 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
           destructive: element.destructive,
         };
       }),
+      interactions,
       screenshotPath,
       screenshotError,
     });
@@ -164,5 +229,12 @@ export async function scanSite(options: ScanOptions): Promise<ScanResult> {
     skipped,
     requests: requestLog,
     viewport: options.viewport ?? { width: 1440, height: 900 },
+    ...(options.recordReplay
+      ? {
+          recording: recordingStartedAt
+            ? { startedAt: recordingStartedAt, endedAt: (options.now ?? (() => new Date()))().toISOString(), events: recorded }
+            : null,
+        }
+      : {}),
   };
 }

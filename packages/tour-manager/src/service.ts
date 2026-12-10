@@ -4,6 +4,7 @@ import {
   projectVersions,
   projects,
   tourBranches,
+  tourNarrations,
   tourScanRuns,
   tourSteps,
   tourValidations,
@@ -14,6 +15,7 @@ import type { TourKind, TourStatus, TourValidationStatus, TourVersionStatus } fr
 import type { CreateTourInput, RecordScanRunInput, ReplaceTourStepsInput, UpdateTourInput } from '@devproof/shared-validation';
 import {
   contentHash,
+  narrationScriptHash,
   validateTour,
   type TourBranchInput,
   type TourDefinitionInput,
@@ -22,7 +24,16 @@ import {
   type TourStepInput,
 } from '@devproof/tour-core';
 import { ActivityService, ConflictError, NotFoundError, inTransaction } from '@devproof/project-manager';
-import type { TourBranchView, TourDetail, TourListItem, TourScanRunView, TourStepView, TourVersionView } from './types.js';
+import type {
+  RecordNarrationInput,
+  TourBranchView,
+  TourDetail,
+  TourListItem,
+  TourNarrationView,
+  TourScanRunView,
+  TourStepView,
+  TourVersionView,
+} from './types.js';
 
 /**
  * A tour that breaks the rules of `validateTour`. The route turns it into a 400
@@ -552,8 +563,55 @@ export class TourService {
 
     const hash = contentHash(definition);
     await inTransaction(this.db, async (tx) => {
+      /**
+       * Replacing steps deletes the rows, and narration hangs off a step row. The
+       * audio is carried over by position and locale, but only when the script it
+       * was spoken from still matches: otherwise it is dropped, and the step shows
+       * as having no narration rather than playing words that changed.
+       */
+      const before = await tx
+        .select({
+          position: tourSteps.position,
+          locale: tourNarrations.locale,
+          provider: tourNarrations.provider,
+          voice: tourNarrations.voice,
+          speed: tourNarrations.speed,
+          scriptHash: tourNarrations.scriptHash,
+          artifactId: tourNarrations.artifactId,
+          status: tourNarrations.status,
+        })
+        .from(tourNarrations)
+        .innerJoin(tourSteps, eq(tourSteps.id, tourNarrations.tourStepId))
+        .where(eq(tourSteps.tourVersionId, version.id));
+      const kept = new Map(before.map((row) => [`${row.position}:${row.locale}`, row]));
+
       await tx.delete(tourSteps).where(eq(tourSteps.tourVersionId, version.id));
       await this.insertSteps(tx, version.id, steps, branches);
+
+      const inserted = await tx
+        .select({ id: tourSteps.id, position: tourSteps.position, narrationScript: tourSteps.narrationScript })
+        .from(tourSteps)
+        .where(eq(tourSteps.tourVersionId, version.id));
+      const rows: Array<typeof tourNarrations.$inferInsert> = [];
+      for (const step of inserted) {
+        const script = (step.narrationScript ?? {}) as Record<string, string>;
+        for (const [locale, text] of Object.entries(script)) {
+          const previous = kept.get(`${step.position}:${locale}`);
+          if (!previous || previous.scriptHash !== narrationScriptHash(text ?? '')) continue;
+          rows.push({
+            tourStepId: step.id,
+            locale,
+            provider: previous.provider,
+            voice: previous.voice,
+            speed: previous.speed,
+            scriptHash: previous.scriptHash,
+            artifactId: previous.artifactId,
+            status: previous.status,
+          });
+        }
+      }
+      if (rows.length > 0) await tx.insert(tourNarrations).values(rows);
+
       await tx.update(tourVersions).set({ contentHash: hash }).where(eq(tourVersions.id, version.id));
       await tx.update(tours).set({ updatedAt: new Date() }).where(eq(tours.id, tour.id));
     });
@@ -572,6 +630,20 @@ export class TourService {
     return this.getVersion(organizationId, version.id);
   }
 
+
+
+  /** Every version of a tour, newest first, for the editor's history panel. */
+  async listVersions(organizationId: string, tourId: string): Promise<{ items: TourVersionView[] }> {
+    await this.assertTour(organizationId, tourId);
+    const rows = await this.db
+      .select()
+      .from(tourVersions)
+      .where(eq(tourVersions.tourId, tourId))
+      .orderBy(desc(tourVersions.versionNumber));
+    const items: TourVersionView[] = [];
+    for (const row of rows) items.push(await this.versionView(row));
+    return { items };
+  }
 
   /**
    * What the local agent found. A scan that reports PASSED without a single page
@@ -656,10 +728,106 @@ export class TourService {
     };
   }
 
+  /**
+   * The narration each step has, and whether it still matches the script. Stale is
+   * computed against the text on the step right now, not against what was stored,
+   * so an edited script can never play old audio as if it matched.
+   */
+  async narrations(organizationId: string, versionId: string): Promise<{ items: TourNarrationView[] }> {
+    const { version } = await this.assertVersion(organizationId, versionId);
+    const steps = await this.db
+      .select()
+      .from(tourSteps)
+      .where(eq(tourSteps.tourVersionId, version.id))
+      .orderBy(asc(tourSteps.position));
+    const rows =
+      steps.length === 0
+        ? []
+        : await this.db.select().from(tourNarrations).where(inArray(tourNarrations.tourStepId, steps.map((step) => step.id)));
+    const byStep = new Map(rows.map((row) => [`${row.tourStepId}:${row.locale}`, row]));
+    const items: TourNarrationView[] = [];
+    for (const step of steps) {
+      const script = (step.narrationScript ?? {}) as Record<string, string>;
+      for (const locale of Object.keys(script)) {
+        const text = script[locale] ?? '';
+        if (text.trim().length === 0) continue;
+        const row = byStep.get(`${step.id}:${locale}`);
+        const hash = narrationScriptHash(text);
+        items.push({
+          stepId: step.id,
+          position: step.position,
+          locale,
+          scriptHash: hash,
+          storedHash: row?.scriptHash ?? null,
+          stale: row ? row.scriptHash !== hash : true,
+          artifactId: row?.artifactId ?? null,
+          provider: row?.provider ?? null,
+          voice: row?.voice ?? null,
+          speed: row ? Number(row.speed) : null,
+          createdAt: row?.createdAt ?? null,
+        });
+      }
+    }
+    return { items };
+  }
+
+  /** One row per step and locale; a regenerate replaces the audio, not the script. */
+  async recordNarration(
+    organizationId: string,
+    actorUserId: string,
+    versionId: string,
+    input: RecordNarrationInput,
+    context: { ip?: string | null; userAgent?: string | null } = {},
+  ): Promise<TourNarrationView[]> {
+    const { version, tour } = await this.assertVersion(organizationId, versionId);
+    const [step] = await this.db
+      .select()
+      .from(tourSteps)
+      .where(and(eq(tourSteps.id, input.stepId), eq(tourSteps.tourVersionId, version.id)))
+      .limit(1);
+    if (!step) throw new NotFoundError('Step not found in this version');
+
+    const values = {
+      tourStepId: step.id,
+      locale: input.locale,
+      provider: input.provider,
+      voice: input.voice,
+      speed: String(input.speed),
+      scriptHash: input.scriptHash,
+      artifactId: input.artifactId,
+      status: 'READY',
+    };
+    await this.db
+      .insert(tourNarrations)
+      .values(values)
+      .onConflictDoUpdate({ target: [tourNarrations.tourStepId, tourNarrations.locale], set: values });
+
+    await this.activity.record({
+      organizationId,
+      actorUserId,
+      action: 'TOUR_STEPS_UPDATED',
+      entityType: 'tour_version',
+      entityId: version.id,
+      summary: `Recorded ${input.locale} narration for step ${step.position} of "${tour.name}"`,
+      ...context,
+    });
+    const listed = await this.narrations(organizationId, version.id);
+    return listed.items;
+  }
+
   /** The exact shape the player and the SDK consume: no rows, no timestamps. */
   async playerConfig(organizationId: string, versionId: string): Promise<TourPlayerConfig> {
     const { version, tour } = await this.assertVersion(organizationId, versionId);
     const { steps } = await this.stepsOf(version.id);
+    // Only audio that still matches its script is offered; stale audio is never played.
+    const narration = await this.narrations(organizationId, version.id);
+    const byStep = new Map<string, Array<{ locale: string; url: string }>>();
+    for (const item of narration.items) {
+      if (item.stale || !item.artifactId) continue;
+      const list = byStep.get(item.stepId) ?? [];
+      list.push({ locale: item.locale, url: `/api/v1/artifacts/${item.artifactId}/file` });
+      byStep.set(item.stepId, list);
+    }
     return {
       id: version.id,
       key: tour.key,
@@ -684,6 +852,7 @@ export class TourService {
                 selector: (step.expectedAction.selector as string | null | undefined) ?? null,
               }
             : null,
+        narration: byStep.get(step.id) ?? [],
       })),
     };
   }

@@ -13,6 +13,10 @@
     "./player": {
       "types": "./dist/player.d.ts",
       "default": "./dist/player.js"
+    },
+    "./editor": {
+      "types": "./dist/editor.d.ts",
+      "default": "./dist/editor.js"
     }
   },
   "scripts": {

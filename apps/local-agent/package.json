@@ -19,7 +19,8 @@
     "@devproof/qa-engine": "workspace:*",
     "@devproof/security": "workspace:*",
     "@devproof/shared-types": "workspace:*",
-    "@devproof/tour-scanner": "workspace:*"
+    "@devproof/tour-scanner": "workspace:*",
+    "@devproof/tour-recorder": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.19.2"

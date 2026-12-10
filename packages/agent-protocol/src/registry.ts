@@ -64,8 +64,43 @@ const tourScanPayload = z
     maxPages: z.number().int().min(1).max(200).default(25),
     maxDepth: z.number().int().min(0).max(6).default(2),
     probeInteractions: z.boolean().default(false),
+    /** Record the crawl with rrweb for a recorded demonstration. */
+    recordReplay: z.boolean().default(false),
     allowLocal: z.boolean().default(false),
     viewport: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).default({ width: 1440, height: 900 }),
+  })
+  .strict();
+
+/**
+ * A generation job reads the recorded scan and writes a new draft version. The
+ * kind and locale are the only choices; the evidence and the selector filter are
+ * the server's job, so nothing here can widen what the model may invent.
+ */
+export const tourGeneratePayload = z
+  .object({
+    projectId: z.string().uuid().optional(),
+    tourId: z.string().uuid(),
+    kind: z.enum(['EXECUTIVE', 'ADMIN', 'TRAINING', 'CUSTOMER', 'TECHNICAL', 'SALES']).optional(),
+    locale: z.enum(['en', 'ar']).optional(),
+    provider: z.enum(['openai', 'gemini']).optional(),
+    scanRunId: z.string().uuid().optional(),
+  })
+  .strict();
+
+/**
+ * Narration for one tour version. The locales and the voice are choices; the
+ * script text is read from the steps, never sent in by the caller.
+ */
+export const tourNarratePayload = z
+  .object({
+    projectId: z.string().uuid().optional(),
+    tourId: z.string().uuid(),
+    versionId: z.string().uuid().optional(),
+    locales: z.array(z.enum(['en', 'ar'])).min(1).max(2).default(['en']),
+    voice: z.string().min(1).max(60).default('alloy'),
+    speed: z.number().min(0.25).max(4).default(1),
+    model: z.string().min(1).max(60).default('tts-1'),
+    stepIds: z.array(z.string().uuid()).max(200).optional(),
   })
   .strict();
 
@@ -171,6 +206,22 @@ export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
     readOnly: true,
     destructive: false,
     payload: tourScanPayload,
+  },
+  TOUR_GENERATE: {
+    type: 'TOUR_GENERATE',
+    description: 'Draft a tour version from the recorded scan, server-side, and write it as a new DRAFT',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: tourGeneratePayload,
+  },
+  TOUR_NARRATE: {
+    type: 'TOUR_NARRATE',
+    description: 'Speak each step script in the chosen locales and store the audio, server-side',
+    readOnly: false,
+    destructive: false,
+    cloud: true,
+    payload: tourNarratePayload,
   },
   DOCUMENTATION_GENERATION: {
     type: 'DOCUMENTATION_GENERATION',

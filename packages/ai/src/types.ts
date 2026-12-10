@@ -27,6 +27,7 @@ export const AI_OPERATIONS = [
   'GENERATE_PRESENTATION',
   'SUGGEST_IMPROVEMENTS',
   'RELEASE_SUMMARY',
+  'GENERATE_TOUR',
 ] as const;
 export type AiOperation = (typeof AI_OPERATIONS)[number];
 
@@ -70,6 +71,8 @@ export interface FetchResponseLike {
   ok: boolean;
   status: number;
   text(): Promise<string>;
+  /** Present on a real fetch response; speech needs the bytes, not the text. */
+  arrayBuffer?(): Promise<ArrayBuffer>;
 }
 
 export type FetchLike = (

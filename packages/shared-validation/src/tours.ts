@@ -93,6 +93,42 @@ export const replaceTourStepsSchema = z
   })
   .strict();
 
+/**
+ * Asking for a generated draft. Only the framing is a choice; the evidence and the
+ * selector filter belong to the server, so this body cannot widen them.
+ */
+export const generateTourSchema = z
+  .object({
+    kind: z.enum(TOUR_KINDS).optional(),
+    locale: z.enum(TOUR_LOCALES).optional(),
+    provider: z.enum(['openai', 'gemini']).optional(),
+    scanRunId: uuidSchema.optional(),
+  })
+  .strict();
+
+/**
+ * Asking for narration. The text is never sent: the server reads the step scripts,
+ * so a caller cannot make the provider say something the tour does not contain.
+ */
+export const narrateTourSchema = z
+  .object({
+    versionId: uuidSchema.optional(),
+    locales: z.array(z.enum(TOUR_LOCALES)).min(1).max(2).default(['en']),
+    voice: z.string().trim().min(1).max(60).default('alloy'),
+    speed: z.number().min(0.25).max(4).default(1),
+    model: z.string().trim().min(1).max(60).default('tts-1'),
+    stepIds: z.array(uuidSchema).max(200).optional(),
+  })
+  .strict();
+
+export const generationPreviewSchema = z
+  .object({
+    kind: z.enum(TOUR_KINDS).optional(),
+    locale: z.enum(TOUR_LOCALES).optional(),
+    scanRunId: uuidSchema.optional(),
+  })
+  .strict();
+
 export type CreateTourInput = z.infer<typeof createTourSchema>;
 export type UpdateTourInput = z.infer<typeof updateTourSchema>;
 export type TourStepBody = z.infer<typeof tourStepSchema>;

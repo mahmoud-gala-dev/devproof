@@ -9,6 +9,11 @@ export interface DriverHostOptions {
   onNext: () => void;
   onPrevious: () => void;
   onSkip: () => void;
+  /**
+   * The row the narration controls are drawn into. It lives inside the popover so
+   * the controls are above Driver's overlay; the caller portals React into it.
+   */
+  onNarrationSlot?: (node: HTMLElement | null) => void;
 }
 
 export interface DriverHost extends PlayerHost {
@@ -119,6 +124,20 @@ export function createDriverHost(options: DriverHostOptions): DriverHost {
 
     Object.assign(progress.style, { fontSize: '12px', opacity: '0.7', whiteSpace: 'nowrap' });
     Object.assign(buttons.style, { display: 'flex', alignItems: 'center', gap: '6px' });
+
+    // Narration controls sit above the footer, inside the popover: a floating bar
+    // elsewhere on the page is behind Driver's overlay and cannot be clicked.
+    const narration = document.createElement('div');
+    narration.setAttribute('data-dp-narration-slot', '');
+    Object.assign(narration.style, {
+      display: 'flex',
+      alignItems: 'center',
+      gap: '6px',
+      flexWrap: 'wrap',
+      marginTop: '10px',
+    });
+    popover.footer.parentElement?.insertBefore(narration, popover.footer);
+    options.onNarrationSlot?.(narration);
 
     footer.appendChild(progress);
     footer.appendChild(buttons);

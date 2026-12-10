@@ -5,4 +5,5 @@ export * from './pricing.js';
 export * from './providers.js';
 export * from './prompts.js';
 export * from './assistant.js';
+export * from './narration.js';
 export * from './service.js';

@@ -5,7 +5,14 @@ const pkg = (name: string) => path.resolve(__dirname, 'packages', name, 'src', '
 
 export default defineConfig({
   test: {
-    include: ['packages/*/test/**/*.test.ts', 'apps/api-server/test/**/*.test.ts', 'apps/client-portal/test/**/*.test.tsx'],
+    include: [
+      'packages/*/test/**/*.test.ts',
+      'apps/api-server/test/**/*.test.ts',
+      'apps/client-portal/test/**/*.test.tsx',
+      'apps/dashboard/test/**/*.test.tsx',
+    ],
+    // The dashboard's component tests need a DOM; everything else runs in node.
+    environmentMatchGlobs: [['apps/dashboard/test/**', 'jsdom']],
     environment: 'node',
     testTimeout: 60_000,
     hookTimeout: 60_000,
@@ -33,11 +40,13 @@ export default defineConfig({
       '@devproof/portal': pkg('portal'),
       '@devproof/ai': pkg('ai'),
       '@devproof/project-analyzer': pkg('project-analyzer'),
+      '@devproof/tour-core/editor': path.resolve(__dirname, 'packages', 'tour-core', 'src', 'editor.ts'),
       '@devproof/tour-core/player': path.resolve(__dirname, 'packages', 'tour-core', 'src', 'player.ts'),
       '@devproof/tour-core': pkg('tour-core'),
       '@devproof/tour-manager': pkg('tour-manager'),
       '@devproof/tour-player': pkg('tour-player'),
       '@devproof/tour-scanner': pkg('tour-scanner'),
+      '@devproof/tour-generator': pkg('tour-generator'),
     },
   },
 });

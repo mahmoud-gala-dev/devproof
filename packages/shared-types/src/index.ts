@@ -37,6 +37,8 @@ export const JOB_TYPES = [
   'RESPONSIVE_TEST',
   'SCREENSHOT_CAPTURE',
   'TOUR_SCAN',
+  'TOUR_GENERATE',
+  'TOUR_NARRATE',
   'VIDEO_RECORDING',
   // Server-executed job types. Agents never receive these: they run inside the API.
   'DOCUMENTATION_GENERATION',
@@ -52,6 +54,8 @@ export const CLOUD_JOB_TYPES = [
   'DOCUMENTATION_GENERATION',
   'REPORT_GENERATION',
   'AI_ANALYSIS',
+  'TOUR_GENERATE',
+  'TOUR_NARRATE',
   'ARTIFACT_SYNC',
   'PORTAL_PUBLICATION',
   'NOTIFICATION_DELIVERY',
@@ -70,11 +74,14 @@ export const JOB_STATUSES = [
   'FAILED',
   'CANCELLED',
   'RETRYING',
+  // A job that could not do its work because of missing setup is BLOCKED, not FAILED
+  // and never COMPLETED: the product must not report an unrun job as a success.
+  'BLOCKED',
 ] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
 /** Terminal states; a job in one of these never moves again. */
-export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = ['COMPLETED', 'FAILED', 'CANCELLED'];
+export const TERMINAL_JOB_STATUSES: readonly JobStatus[] = ['COMPLETED', 'FAILED', 'CANCELLED', 'BLOCKED'];
 
 /**
  * Test outcomes. A test that did not execute can never be PASSED; the database
