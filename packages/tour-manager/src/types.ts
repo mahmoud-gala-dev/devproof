@@ -124,3 +124,21 @@ export interface TourScanRunView {
   finishedAt: Date | null;
   createdAt: Date;
 }
+
+/** Why a version may not be published. `code` is what the API answers with. */
+export interface PublishRefusal {
+  ok: false;
+  code:
+    | 'NOT_VALIDATED'
+    | 'NOT_PASSED'
+    | 'NOT_BOUND'
+    | 'HASH_CHANGED'
+    | 'PORTAL_NOT_FOUND'
+    | 'APPROVAL_NOT_FOUND'
+    | 'NOT_APPROVED'
+    | 'APPROVAL_EXPIRED'
+    | 'APPROVAL_HASH_MISMATCH';
+  message: string;
+}
+
+export type PublishGate = { ok: true; validationId: string } | PublishRefusal;

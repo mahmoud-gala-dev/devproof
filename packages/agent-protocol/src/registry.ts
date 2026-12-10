@@ -55,6 +55,45 @@ const testPayload = z
     message: 'folderPath or baseUrl is required',
   });
 
+const tourValidationStep = z
+  .object({
+    position: z.number().int().min(1),
+    route: z.string().min(1).startsWith('/'),
+    selector: z.object({ primary: z.string(), fallbacks: z.array(z.string()).default([]) }),
+    kind: z.string().max(40).optional(),
+    title: z.record(z.string()).optional(),
+    description: z.record(z.string()).optional(),
+    tooltipPosition: z.string().max(20).optional(),
+    durationMs: z.number().int().min(0).max(600_000).optional(),
+    spotlight: z.record(z.unknown()).nullable().optional(),
+    expectedAction: z.object({ type: z.string(), selector: z.string().nullable().optional() }).nullable().optional(),
+    stability: z.enum(['stable', 'fair', 'fragile']).nullable().optional(),
+    generatedForProjectVersionId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
+
+/**
+ * A validation run carries the steps it must check, so the agent never fetches a
+ * tour the server did not hand it, and the API can bind the result to the exact
+ * content hash that was checked.
+ */
+const tourValidatePayload = z
+  .object({
+    projectId: z.string().uuid(),
+    tourVersionId: z.string().uuid(),
+    contentHash: z.string().min(1),
+    baseUrl: z.string().url(),
+    allowLocal: z.boolean().default(false),
+    projectVersionId: z.string().uuid().nullable().default(null),
+    steps: z.array(tourValidationStep).min(1).max(50),
+    allowedEmails: z.array(z.string()).default([]),
+    tooltipSelector: z.string().min(1).optional(),
+    defaultLocale: z.string().min(2).max(8).default('en'),
+    viewport: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).default({ width: 1440, height: 900 }),
+    mobile: z.object({ width: z.number().int().min(240).max(4096), height: z.number().int().min(240).max(4096) }).default({ width: 390, height: 844 }),
+  })
+  .strict();
+
 const tourScanPayload = z
   .object({
     projectId: z.string().uuid(),
@@ -206,6 +245,13 @@ export const JOB_OPERATIONS: Record<JobType, JobOperationSpec> = {
     readOnly: true,
     destructive: false,
     payload: tourScanPayload,
+  },
+  TOUR_VALIDATE: {
+    type: 'TOUR_VALIDATE',
+    description: 'Check a tour in a real browser against its own routes before it can be published',
+    readOnly: false,
+    destructive: false,
+    payload: tourValidatePayload,
   },
   TOUR_GENERATE: {
     type: 'TOUR_GENERATE',

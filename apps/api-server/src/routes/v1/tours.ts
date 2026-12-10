@@ -12,6 +12,7 @@ import {
   narrateTourSchema,
   idParamSchema,
   recordScanRunSchema,
+  recordValidationSchema,
   replaceTourStepsSchema,
   updateTourSchema,
 } from '@devproof/shared-validation';
@@ -19,7 +20,7 @@ import { createCloudJobRunner } from '../../workflows/cloud-jobs.js';
 import { previewGeneration } from '../../workflows/tour-jobs.js';
 import { TourValidationError } from '@devproof/tour-manager';
 import { requireCapability } from '../../plugins/auth.js';
-import { badRequest } from '../../errors.js';
+import { badRequest, conflict } from '../../errors.js';
 
 const projectParams = z.object({ projectId: z.string().uuid() });
 const keyParams = z.object({ projectId: z.string().uuid(), keyId: z.string().uuid() });
@@ -30,6 +31,9 @@ const createKeyBody = z
   })
   .strict();
 const versionParams = z.object({ versionId: z.string().uuid() });
+const publishBody = z
+  .object({ portalId: z.string().uuid(), approvalId: z.string().uuid(), mode: z.enum(['LIVE', 'SANDBOX', 'RECORDED']).optional() })
+  .strict();
 
 /** A tour that breaks the model's rules is a 400 with the issues attached, not a 500. */
 async function withIssues<T>(run: () => Promise<T>): Promise<T> {
@@ -117,6 +121,127 @@ export async function tourRoutes(app: AppInstance): Promise<void> {
         userAgent: request.headers['user-agent'] ?? null,
       });
       return reply.status(201).send(created);
+    },
+  );
+
+  /**
+   * Queue a validation run for the paired local agent. With no agent online the
+   * job would never be claimed, so the answer is a 409 that says so, not a job
+   * that sits in the queue looking like work in progress.
+   */
+  app.post(
+    '/tour-versions/:versionId/validate',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Queue a validation run for the paired local agent', params: versionParams },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const plan = await app.services.tours.validationPayload(auth.organizationId, versionId);
+      if (!plan) throw badRequest('This version has no steps, or its project has no website source, so there is nothing to open in a browser.');
+
+      const agents = await app.services.agents.list(auth.organizationId);
+      const agent = agents.find((candidate) => candidate.isOnline);
+      if (!agent) {
+        throw conflict('No local agent is paired and online, so this validation would never run. Pair an agent on the Local Agents page, then start it.');
+      }
+
+      const queued = await app.services.jobs.enqueue({
+        organizationId: auth.organizationId,
+        projectId: plan.projectId,
+        versionId: null,
+        type: 'TOUR_VALIDATE',
+        payload: plan.payload,
+        priority: 5,
+        idempotencyKey: null,
+        createdBy: auth.userId,
+        executionEnvironment: 'LOCAL',
+      });
+      return reply.status(201).send({ job: queued.job, agent: { id: agent.id, name: agent.name }, contentHash: plan.contentHash });
+    },
+  );
+
+  /** The checks a version has run, newest first. The screen reads this. */
+  app.get(
+    '/tour-versions/:versionId/validations',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'The validation history of a version', params: versionParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      return app.services.tours.validations(auth.organizationId, versionId);
+    },
+  );
+
+  /**
+   * Record what a validation run concluded. The row keeps the hash the run checked,
+   * which is what the publish gate compares against the version later.
+   */
+  app.post(
+    '/tour-versions/:versionId/validations',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Record a validation run for a version', params: versionParams, body: recordValidationSchema },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const body = request.body as z.infer<typeof recordValidationSchema>;
+      const recorded = await app.services.tours.recordValidation({
+        organizationId: auth.organizationId,
+        versionId,
+        status: body.status,
+        contentHash: body.contentHash,
+        checks: body.checks as Array<Record<string, unknown>>,
+        reason: body.reason,
+        jobId: body.jobId ?? null,
+        agentId: body.agentId ?? null,
+        startedAt: body.startedAt ? new Date(body.startedAt) : null,
+        finishedAt: body.finishedAt ? new Date(body.finishedAt) : null,
+      });
+      return reply.status(201).send(recorded);
+    },
+  );
+
+  /** Why this version may not be published yet, without publishing anything. */
+  app.get(
+    '/tour-versions/:versionId/publish-gate',
+    {
+      preHandler: requireCapability('tours:read'),
+      schema: { tags: ['tours'], summary: 'Whether a version may be published, and why not', params: versionParams },
+    },
+    async (request) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const gate = await app.services.tours.publishGate(auth.organizationId, versionId);
+      return gate.ok ? { publishable: true, validationId: gate.validationId } : { publishable: false, code: gate.code, reason: gate.message };
+    },
+  );
+
+  /**
+   * Publish a validated version to a client portal. Three refusals, each a 409 with
+   * its own code: not validated, not PASSED at this content hash, or no approval
+   * covering the same hash.
+   */
+  app.post(
+    '/tour-versions/:versionId/publish',
+    {
+      preHandler: requireCapability('tours:write'),
+      schema: { tags: ['tours'], summary: 'Publish a validated version to a client portal', params: versionParams, body: publishBody },
+    },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { versionId } = request.params as z.infer<typeof versionParams>;
+      const body = request.body as z.infer<typeof publishBody>;
+      const result = await app.services.tours.publish(auth.organizationId, versionId, body);
+      if ('ok' in result) {
+        if (result.code === 'PORTAL_NOT_FOUND') throw badRequest(result.message);
+        throw conflict(result.message);
+      }
+      return reply.status(201).send({ publicationId: result.publicationId });
     },
   );
 

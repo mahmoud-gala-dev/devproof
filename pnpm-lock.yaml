@@ -284,6 +284,12 @@ importers:
       '@devproof/tour-scanner':
         specifier: workspace:*
         version: link:../../packages/tour-scanner
+      '@devproof/tour-sdk':
+        specifier: workspace:*
+        version: link:../../packages/tour-sdk
+      '@devproof/tour-validator':
+        specifier: workspace:*
+        version: link:../../packages/tour-validator
     devDependencies:
       tsx:
         specifier: ^4.19.2
@@ -643,6 +649,9 @@ importers:
       '@devproof/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+      '@devproof/tour-validator':
+        specifier: workspace:*
+        version: link:../tour-validator
       playwright-core:
         specifier: ^1.49.1
         version: 1.65.2
@@ -677,6 +686,8 @@ importers:
       esbuild:
         specifier: ^0.24.2
         version: 0.24.2
+
+  packages/tour-validator: {}
 
   packages/workflows:
     dependencies:

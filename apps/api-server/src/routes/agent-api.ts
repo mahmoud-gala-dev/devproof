@@ -164,6 +164,31 @@ export async function agentApiRoutes(app: AppInstance): Promise<void> {
           run: { ...run, startedAt: new Date(run.startedAt), endedAt: new Date(run.endedAt) },
         });
       }
+      const validation = result.result as
+        | { tourVersionId?: string; contentHash?: string; status?: string; checks?: unknown[]; reason?: string | null; startedAt?: string; finishedAt?: string }
+        | undefined;
+      if (validation?.tourVersionId && validation.status && Array.isArray(validation.checks)) {
+        // The run's own report becomes the row the publish gate reads. A job that
+        // reported BLOCKED still records, because "could not run" is a result.
+        // A failure here must not lose the job result the agent already reported.
+        try {
+          await app.services.tours.recordValidation({
+            organizationId: identity.organizationId,
+            versionId: validation.tourVersionId,
+            status: validation.status as 'PASSED' | 'FAILED' | 'BLOCKED',
+            contentHash: validation.contentHash ?? null,
+            checks: validation.checks as Array<Record<string, unknown>>,
+            reason: validation.reason ?? null,
+            jobId: id,
+            agentId: identity.agentId,
+            startedAt: validation.startedAt ? new Date(validation.startedAt) : null,
+            finishedAt: validation.finishedAt ? new Date(validation.finishedAt) : null,
+          });
+        } catch (error) {
+          request.log.error({ err: error, jobId: id, tourVersionId: validation.tourVersionId }, 'could not record the validation row');
+        }
+      }
+
       request.log.info({ jobId: id, outcome: result.outcome }, 'agent reported job result');
       return reply.status(204).send();
     },
